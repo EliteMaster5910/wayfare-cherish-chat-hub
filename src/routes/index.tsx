@@ -98,7 +98,7 @@ function Landing() {
                 className="h-[520px] w-full object-cover"
               />
             </div>
-            <div className="absolute -bottom-6 -left-6 hidden w-72 rounded-2xl bg-card p-4 shadow-xl ring-1 ring-border sm:block">
+            <div className="absolute -bottom-6 -left-6 hidden w-72 rounded-2xl bg-card p-4 shadow-xl ring-1 ring-border lg:block">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">You</p>
               <p className="mt-1 text-sm text-foreground">
                 "5 days somewhere warm, slow mornings, great food, under $1,500."
