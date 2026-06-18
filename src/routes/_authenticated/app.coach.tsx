@@ -263,7 +263,6 @@ function MessageBubble({
   savedIds,
 }: {
   message: UIMessage;
-  onSave: () => void;
   savedIds: Set<string>;
 }) {
   const text = message.parts
