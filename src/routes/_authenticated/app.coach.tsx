@@ -147,7 +147,7 @@ function CoachChat({
           user_id: u.user!.id,
           role: m.role,
           content: text(m) || "(tool call)",
-          parts: m.parts as unknown as object,
+          parts: JSON.parse(JSON.stringify(m.parts)) as never,
         }));
       if (rows.length === 0) return;
       const { error } = await supabase.from("chat_messages").upsert(rows, { onConflict: "id" });
