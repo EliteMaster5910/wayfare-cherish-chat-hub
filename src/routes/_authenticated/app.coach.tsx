@@ -181,7 +181,7 @@ function CoachChat({
       <div className="flex-1 space-y-5 py-4">
         {messages.length === 0 && <EmptyState onPick={(p) => sendMessage({ text: p })} />}
         {messages.map((m) => (
-          <MessageBubble key={m.id} message={m} onSave={() => {}} savedIds={savedIds.current} />
+          <MessageBubble key={m.id} message={m} savedIds={savedIds.current} />
         ))}
         {isLoading && (
           <div className="flex items-center gap-2 pl-1 text-sm text-muted-foreground">
