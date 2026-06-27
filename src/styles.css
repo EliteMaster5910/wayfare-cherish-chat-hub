@@ -35,6 +35,8 @@
   --color-sea: var(--sea);
   --color-sun: var(--sun);
   --color-navy: var(--navy);
+  --color-emerald: var(--emerald);
+  --color-emerald-foreground: var(--emerald-foreground);
 }
 
 :root {
@@ -64,6 +66,8 @@
   --sea: oklch(0.71 0.15 232);                   /* sky blue */
   --sun: oklch(0.82 0.16 73);
   --navy: oklch(0.20 0.045 260);
+  --emerald: oklch(0.60 0.18 155);
+  --emerald-foreground: oklch(0.99 0.005 150);
 }
 
 .dark {
@@ -86,6 +90,8 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.71 0.15 232);
+  --emerald: oklch(0.55 0.16 155);
+  --emerald-foreground: oklch(0.99 0.005 150);
 }
 
 @layer base {
