@@ -145,12 +145,18 @@ function AuthPage() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={tab === "signup" ? 10 : 6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
+              placeholder={tab === "signup" ? "Password (min 10 chars, avoid common words)" : "Password"}
               className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
+            {tab === "signup" && (
+              <p className="text-xs text-muted-foreground">
+                Use at least 10 characters. We block passwords found in known data breaches.
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={loading}
