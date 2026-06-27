@@ -96,43 +96,6 @@ function Explore() {
             key={m.label}
             to="/app/coach"
             search={{ prompt: m.prompt }}
-            className="group flex flex-col gap-1 rounded-2xl border border-border bg-card p-4 transition hover:border-foreground"
-          >
-            <span className="text-2xl">{m.emoji}</span>
-            <span className="font-display text-lg font-semibold">{m.label}</span>
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              Start a plan <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
-            </span>
-          </Link>
-        ))}
-      </section>
-
-      <section className="mt-10">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-xl font-semibold">Quiet trending picks</h2>
-          <span className="text-xs text-muted-foreground">Curated weekly</span>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {DESTINATIONS.map((d) => (
-            <Link
-              key={d.name}
-              to="/app/coach"
-              search={{ prompt: `Help me plan a trip to ${d.name}.` }}
-              className="group overflow-hidden rounded-2xl border border-border bg-card"
-            >
-              <div className="relative h-32 w-full overflow-hidden">
-                <img
-                  src={d.img}
-                  alt={d.name}
-                  loading="lazy"
-                  width={400}
-                  height={256}
-      <section className="mt-6 grid grid-cols-2 gap-3">
-        {MOODS.map((m) => (
-          <Link
-            key={m.label}
-            to="/app/coach"
-            search={{ prompt: m.prompt }}
             className="group relative flex h-40 flex-col justify-end overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md"
           >
             <img
