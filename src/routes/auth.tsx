@@ -46,11 +46,21 @@ function AuthPage() {
       }
       navigate({ to: "/app" });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      const raw = err instanceof Error ? err.message : "Something went wrong";
+      let msg = raw;
+      if (/pwned|weak.?password/i.test(raw)) {
+        msg = "That password has appeared in known data breaches. Try a longer, unique one (mix letters, numbers, symbols).";
+      } else if (/invalid login credentials/i.test(raw)) {
+        msg = "Email or password is incorrect. If you haven't signed up yet, create an account first.";
+      } else if (/user already registered/i.test(raw)) {
+        msg = "An account with that email already exists — try signing in instead.";
+      }
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   }
+
 
   async function handleGoogle() {
     setLoading(true);
