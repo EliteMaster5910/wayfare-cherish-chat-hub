@@ -127,6 +127,52 @@ function Explore() {
                   loading="lazy"
                   width={400}
                   height={256}
+      <section className="mt-6 grid grid-cols-2 gap-3">
+        {MOODS.map((m) => (
+          <Link
+            key={m.label}
+            to="/app/coach"
+            search={{ prompt: m.prompt }}
+            className="group relative flex h-40 flex-col justify-end overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md"
+          >
+            <img
+              src={m.img}
+              alt={m.label}
+              loading="lazy"
+              className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+            <div className="relative p-3 text-white">
+              <span className="text-xl drop-shadow">{m.emoji}</span>
+              <p className="font-display text-lg font-semibold leading-tight drop-shadow">{m.label}</p>
+              <span className="inline-flex items-center gap-1 text-[11px] opacity-90">
+                Start a plan <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+              </span>
+            </div>
+          </Link>
+        ))}
+      </section>
+
+      <section className="mt-10">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="font-display text-xl font-semibold">Quiet trending picks</h2>
+          <span className="text-xs text-muted-foreground">Curated weekly</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {DESTINATIONS.map((d) => (
+            <Link
+              key={d.name}
+              to="/app/coach"
+              search={{ prompt: `Help me plan a trip to ${d.name}.` }}
+              className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md"
+            >
+              <div className="relative h-32 w-full overflow-hidden">
+                <img
+                  src={d.img}
+                  alt={d.name}
+                  loading="lazy"
+                  width={400}
+                  height={256}
                   className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                 />
               </div>
@@ -141,3 +187,4 @@ function Explore() {
     </div>
   );
 }
+
