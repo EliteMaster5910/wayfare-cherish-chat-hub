@@ -212,7 +212,7 @@ function ChoiceGrid({
             onClick={() => onChange(o)}
             className={`rounded-2xl border px-4 py-4 text-left text-sm transition ${
               active
-                ? "border-emerald-500 bg-emerald-500 text-white"
+                ? "border-emerald bg-emerald text-emerald-foreground"
                 : "border-border bg-card hover:bg-muted"
             }`}
           >
