@@ -90,6 +90,8 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.71 0.15 232);
+  --emerald: oklch(0.55 0.16 155);
+  --emerald-foreground: oklch(0.99 0.005 150);
 }
 
 @layer base {
