@@ -113,16 +113,27 @@ function Onboarding() {
           {INTERESTS.map((i) => {
             const active = interests.includes(i);
             return (
-            <button
+              <button
                 key={i}
                 type="button"
+                aria-pressed={active}
                 onClick={() => toggleInterest(i)}
-                className={`rounded-full border px-4 py-2 text-sm transition ${
+                style={
                   active
-                    ? "border-emerald bg-emerald text-emerald-foreground"
+                    ? { backgroundColor: "var(--emerald)", color: "var(--emerald-foreground)" }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition ${
+                  active
+                    ? "border-emerald shadow-sm ring-2 ring-emerald/30"
                     : "border-border bg-card hover:bg-muted"
                 }`}
               >
+                {active ? (
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-background/95 text-xs font-bold text-emerald">
+                    ✓
+                  </span>
+                ) : null}
                 {i}
               </button>
             );
@@ -209,14 +220,25 @@ function ChoiceGrid({
           <button
             key={o}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(o)}
-            className={`rounded-2xl border px-4 py-4 text-left text-sm transition ${
+            style={
               active
-                ? "border-emerald bg-emerald text-emerald-foreground"
+                ? { backgroundColor: "var(--emerald)", color: "var(--emerald-foreground)" }
+                : undefined
+            }
+            className={`flex min-h-16 items-center justify-between gap-3 rounded-2xl border px-4 py-4 text-left text-sm font-medium transition ${
+              active
+                ? "border-emerald shadow-sm ring-2 ring-emerald/30"
                 : "border-border bg-card hover:bg-muted"
             }`}
           >
-            {o}
+            <span>{o}</span>
+            {active ? (
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-background/95 text-sm font-bold text-emerald">
+                ✓
+              </span>
+            ) : null}
           </button>
         );
       })}
