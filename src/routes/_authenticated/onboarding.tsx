@@ -119,7 +119,7 @@ function Onboarding() {
                 onClick={() => toggleInterest(i)}
                 className={`rounded-full border px-4 py-2 text-sm transition ${
                   active
-                    ? "border-emerald-500 bg-emerald-500 text-white"
+                    ? "border-emerald bg-emerald text-emerald-foreground"
                     : "border-border bg-card hover:bg-muted"
                 }`}
               >
