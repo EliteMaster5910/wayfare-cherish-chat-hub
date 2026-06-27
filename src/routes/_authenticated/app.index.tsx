@@ -5,12 +5,42 @@ import logo from "@/assets/wayfare-logo.png";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 const MOODS = [
-  { label: "Relaxing", emoji: "🌴", prompt: "I want a relaxing trip with slow mornings, good food, and beach time." },
-  { label: "Adventurous", emoji: "🏔️", prompt: "Plan an adventurous trip with hikes, outdoor activities, and a bit of adrenaline." },
-  { label: "Romantic", emoji: "🥂", prompt: "I'm planning a romantic getaway — cozy stays, sunset moments, memorable dinners." },
-  { label: "Budget-friendly", emoji: "💸", prompt: "I want a budget-friendly trip that still feels rich and authentic." },
-  { label: "Cultural", emoji: "🏛️", prompt: "Plan a culture-heavy trip with museums, history, and local food traditions." },
-  { label: "Off-the-grid", emoji: "🧭", prompt: "I want somewhere off the beaten path with very few tourists." },
+  {
+    label: "Relaxing",
+    emoji: "🌴",
+    prompt: "I want a relaxing trip with slow mornings, good food, and beach time.",
+    img: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=70",
+  },
+  {
+    label: "Adventurous",
+    emoji: "🏔️",
+    prompt: "Plan an adventurous trip with hikes, outdoor activities, and a bit of adrenaline.",
+    img: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800&auto=format&fit=crop&q=70",
+  },
+  {
+    label: "Romantic",
+    emoji: "🥂",
+    prompt: "I'm planning a romantic getaway — cozy stays, sunset moments, memorable dinners.",
+    img: "https://images.unsplash.com/photo-1530789253388-582c481c54b0?w=800&auto=format&fit=crop&q=70",
+  },
+  {
+    label: "Budget-friendly",
+    emoji: "💸",
+    prompt: "I want a budget-friendly trip that still feels rich and authentic.",
+    img: "https://images.unsplash.com/photo-1502920917128-1aa500764cbd?w=800&auto=format&fit=crop&q=70",
+  },
+  {
+    label: "Cultural",
+    emoji: "🏛️",
+    prompt: "Plan a culture-heavy trip with museums, history, and local food traditions.",
+    img: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?w=800&auto=format&fit=crop&q=70",
+  },
+  {
+    label: "Off-the-grid",
+    emoji: "🧭",
+    prompt: "I want somewhere off the beaten path with very few tourists.",
+    img: "https://images.unsplash.com/photo-1418065460487-3e41a6c84dc5?w=800&auto=format&fit=crop&q=70",
+  },
 ];
 
 const DESTINATIONS = [
@@ -21,6 +51,7 @@ const DESTINATIONS = [
   { name: "Marrakech, Morocco", tag: "Color & markets", img: "https://images.unsplash.com/photo-1597212720158-e21260f3cb9d?w=800&auto=format&fit=crop&q=70" },
   { name: "Tulum, Mexico", tag: "Beach & wellness", img: "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?w=800&auto=format&fit=crop&q=70" },
 ];
+
 
 export const Route = createFileRoute("/_authenticated/app/")({
   component: Explore,
