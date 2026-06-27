@@ -113,13 +113,13 @@ function Onboarding() {
           {INTERESTS.map((i) => {
             const active = interests.includes(i);
             return (
-              <button
+            <button
                 key={i}
                 type="button"
                 onClick={() => toggleInterest(i)}
                 className={`rounded-full border px-4 py-2 text-sm transition ${
                   active
-                    ? "border-foreground bg-foreground text-background"
+                    ? "border-emerald-500 bg-emerald-500 text-white"
                     : "border-border bg-card hover:bg-muted"
                 }`}
               >
