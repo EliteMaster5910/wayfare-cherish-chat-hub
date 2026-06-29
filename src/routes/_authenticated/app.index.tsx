@@ -69,85 +69,90 @@ function Explore() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-2xl px-5 pt-10">
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <img src={logo} alt="Wayfare" width={28} height={28} className="h-7 w-7" />
-          <span className="font-display text-lg font-semibold">Wayfare</span>
-        </div>
-        <Link
-          to="/app/coach"
-          className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1.5 text-xs font-medium text-background"
-        >
-          <Sparkles className="h-3.5 w-3.5" /> Ask coach
-        </Link>
-      </header>
+    <div className="relative min-h-screen overflow-hidden">
+      {/* Vibrant coastal background */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-sky-50 via-background to-amber-50" />
+      <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 -z-10 h-72 w-72 rounded-full bg-sky-300/40 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute top-1/3 -left-24 -z-10 h-80 w-80 rounded-full bg-accent/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 -z-10 h-72 w-72 rounded-full bg-sky-200/50 blur-3xl" />
 
-      <h1 className="mt-8 font-display text-4xl leading-tight">
-        {name ? `Where to next, ${name}?` : "Where to next?"}
-      </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Pick a mood — Wayfare will start a plan you can shape.
-      </p>
-
-      <section className="mt-6 grid grid-cols-2 gap-3">
-        {MOODS.map((m) => (
+      <div className="mx-auto max-w-2xl px-5 pt-8 pb-16">
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <img src={logo} alt="Wayfare" width={28} height={28} className="h-7 w-7" />
+            <span className="font-display text-xl font-semibold tracking-tight">Wayfare</span>
+          </div>
           <Link
-            key={m.label}
             to="/app/coach"
-            search={{ prompt: m.prompt }}
-            className="group relative flex h-40 flex-col justify-end overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md"
+            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-xs font-bold uppercase tracking-wider text-accent shadow-lg shadow-foreground/20 ring-1 ring-accent/30"
           >
-            <img
-              src={m.img}
-              alt={m.label}
-              loading="lazy"
-              className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-            <div className="relative p-3 text-white">
-              <span className="text-xl drop-shadow">{m.emoji}</span>
-              <p className="font-display text-lg font-semibold leading-tight drop-shadow">{m.label}</p>
-              <span className="inline-flex items-center gap-1 text-[11px] opacity-90">
-                Start a plan <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
-              </span>
-            </div>
+            <Sparkles className="h-3.5 w-3.5" /> Ask coach
           </Link>
-        ))}
-      </section>
+        </header>
 
-      <section className="mt-10">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-xl font-semibold">Quiet trending picks</h2>
-          <span className="text-xs text-muted-foreground">Curated weekly</span>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {DESTINATIONS.map((d) => (
+        <h1 className="mt-8 font-display text-4xl font-semibold leading-[1.05] text-foreground">
+          {name ? `Where to next,` : "Where to"} <br />
+          <span className="italic font-light">{name ? `${name}?` : "next?"}</span>
+        </h1>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Pick a mood — Wayfare will start a plan you can shape.
+        </p>
+
+        <section className="mt-7 grid grid-cols-2 gap-3">
+          {MOODS.map((m) => (
             <Link
-              key={d.name}
+              key={m.label}
               to="/app/coach"
-              search={{ prompt: `Help me plan a trip to ${d.name}.` }}
-              className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md"
+              search={{ prompt: m.prompt }}
+              className="group relative aspect-square overflow-hidden rounded-3xl shadow-md transition hover:shadow-xl"
             >
-              <div className="relative h-32 w-full overflow-hidden">
-                <img
-                  src={d.img}
-                  alt={d.name}
-                  loading="lazy"
-                  width={400}
-                  height={256}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
-              <div className="p-3">
-                <p className="text-sm font-semibold">{d.name}</p>
-                <p className="text-xs text-muted-foreground">{d.tag}</p>
+              <img
+                src={m.img}
+                alt={m.label}
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+              <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/20 px-3 py-1 backdrop-blur-md">
+                <span className="text-sm leading-none">{m.emoji}</span>
+                <span className="text-xs font-semibold text-white drop-shadow">{m.label}</span>
               </div>
             </Link>
           ))}
-        </div>
-      </section>
+        </section>
+
+        <section className="mt-10">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 className="font-display text-xl font-bold text-foreground">Quiet trending picks</h2>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-foreground/50">Curated weekly</span>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            {DESTINATIONS.map((d) => (
+              <Link
+                key={d.name}
+                to="/app/coach"
+                search={{ prompt: `Help me plan a trip to ${d.name}.` }}
+                className="group flex flex-col gap-2"
+              >
+                <div className="aspect-[4/5] overflow-hidden rounded-[28px] border-2 border-white shadow-lg">
+                  <img
+                    src={d.img}
+                    alt={d.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                </div>
+                <div className="px-1">
+                  <p className="text-sm font-bold text-foreground">{d.name}</p>
+                  <p className="text-[11px] text-foreground/50">{d.tag}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
+
 
