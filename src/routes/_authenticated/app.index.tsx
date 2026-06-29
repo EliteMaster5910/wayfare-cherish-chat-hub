@@ -70,11 +70,11 @@ function Explore() {
 
   return (
     <div className="relative min-h-screen overflow-hidden">
-      {/* Vibrant coastal background */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-sky-50 via-background to-amber-50" />
-      <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 -z-10 h-72 w-72 rounded-full bg-sky-300/40 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute top-1/3 -left-24 -z-10 h-80 w-80 rounded-full bg-accent/30 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 -z-10 h-72 w-72 rounded-full bg-sky-200/50 blur-3xl" />
+      {/* Warm sand background — no blue */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-amber-50 via-background to-orange-50/60" />
+      <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 -z-10 h-72 w-72 rounded-full bg-accent/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute top-1/3 -left-24 -z-10 h-80 w-80 rounded-full bg-amber-200/40 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 -z-10 h-72 w-72 rounded-full bg-amber-100/60 blur-3xl" />
 
       <div className="mx-auto max-w-2xl px-5 pt-8 pb-16">
         <header className="flex items-center justify-between">
@@ -84,7 +84,7 @@ function Explore() {
           </div>
           <Link
             to="/app/coach"
-            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-xs font-bold uppercase tracking-wider text-accent shadow-lg shadow-foreground/20 ring-1 ring-accent/30"
+            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-accent-foreground shadow-lg shadow-accent/40 ring-1 ring-accent-foreground/10"
           >
             <Sparkles className="h-3.5 w-3.5" /> Ask coach
           </Link>
@@ -112,14 +112,15 @@ function Explore() {
                 loading="lazy"
                 className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-              <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/20 px-3 py-1 backdrop-blur-md">
-                <span className="text-sm leading-none">{m.emoji}</span>
-                <span className="text-xs font-semibold text-white drop-shadow">{m.label}</span>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+              <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 backdrop-blur-md ring-1 ring-white/20">
+                <span className="text-base leading-none">{m.emoji}</span>
+                <span className="truncate text-xs font-bold text-white">{m.label}</span>
               </div>
             </Link>
           ))}
         </section>
+
 
         <section className="mt-10">
           <div className="mb-4 flex items-baseline justify-between">
