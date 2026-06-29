@@ -47,8 +47,8 @@ const DESTINATIONS = [
   { name: "Lisbon, Portugal", tag: "Food & coast", img: "https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=800&auto=format&fit=crop&q=70" },
   { name: "Oaxaca, Mexico", tag: "Culture & food", img: "https://images.unsplash.com/photo-1568454537842-d933259bb258?w=800&auto=format&fit=crop&q=70" },
   { name: "Kyoto, Japan", tag: "Quiet & traditional", img: "https://images.unsplash.com/photo-1493780474015-ba834fd0ce2f?w=800&auto=format&fit=crop&q=70" },
-  { name: "Reykjavík, Iceland", tag: "Adventure", img: "https://images.unsplash.com/photo-1500036631187-49ab66c5e1f6?w=800&auto=format&fit=crop&q=70" },
-  { name: "Marrakech, Morocco", tag: "Color & markets", img: "https://images.unsplash.com/photo-1597212720158-e21260f3cb9d?w=800&auto=format&fit=crop&q=70" },
+  { name: "Reykjavík, Iceland", tag: "Adventure", img: "https://images.unsplash.com/photo-1504541989296-bf17posttraumatic?w=800&auto=format&fit=crop&q=70" },
+  { name: "Marrakech, Morocco", tag: "Color & markets", img: "https://images.unsplash.com/photo-1539020140153-e479b8c22e70?w=800&auto=format&fit=crop&q=70" },
   { name: "Tulum, Mexico", tag: "Beach & wellness", img: "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?w=800&auto=format&fit=crop&q=70" },
 ];
 
