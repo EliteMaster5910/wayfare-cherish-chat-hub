@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import logo from "@/assets/wayfare-logo.png";
+import norwayImg from "@/assets/norway.jpg";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 const MOODS = [
@@ -47,7 +48,7 @@ const DESTINATIONS = [
   { name: "Switzerland", tag: "Alps & lakes", img: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?w=800&auto=format&fit=crop&q=70" },
   { name: "France", tag: "Romance & art", img: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800&auto=format&fit=crop&q=70" },
   { name: "Italy", tag: "History & food", img: "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?w=800&auto=format&fit=crop&q=70" },
-  { name: "Norway", tag: "Fjords & aurora", img: "https://images.unsplash.com/photo-1520769945061-0a448c463865?w=800&auto=format&fit=crop&q=70" },
+  { name: "Norway", tag: "Fjords & aurora", img: norwayImg },
   { name: "India", tag: "Culture & color", img: "https://images.unsplash.com/photo-1548013146-72479768bada?w=800&auto=format&fit=crop&q=70" },
   { name: "New Zealand", tag: "Nature & adventure", img: "https://images.unsplash.com/photo-1469521669194-babb45599def?w=800&auto=format&fit=crop&q=70" },
 ];
