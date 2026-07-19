@@ -44,12 +44,12 @@ const MOODS = [
 ];
 
 const DESTINATIONS = [
-  { name: "Lisbon, Portugal", tag: "Food & coast", img: "https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=800&auto=format&fit=crop&q=70" },
-  { name: "Oaxaca, Mexico", tag: "Culture & food", img: "https://images.unsplash.com/photo-1568454537842-d933259bb258?w=800&auto=format&fit=crop&q=70" },
-  { name: "Kyoto, Japan", tag: "Quiet & traditional", img: "https://images.unsplash.com/photo-1493780474015-ba834fd0ce2f?w=800&auto=format&fit=crop&q=70" },
-  { name: "Reykjavík, Iceland", tag: "Adventure", img: "https://images.unsplash.com/photo-1531168556467-80aace0d0144?w=800&auto=format&fit=crop&q=70" },
-  { name: "Marrakech, Morocco", tag: "Color & markets", img: "https://images.unsplash.com/photo-1489749798305-4fea3ae63d43?w=800&auto=format&fit=crop&q=70" },
-  { name: "Tulum, Mexico", tag: "Beach & wellness", img: "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?w=800&auto=format&fit=crop&q=70" },
+  { name: "Switzerland", tag: "Alps & lakes", img: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?w=800&auto=format&fit=crop&q=70" },
+  { name: "France", tag: "Romance & art", img: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800&auto=format&fit=crop&q=70" },
+  { name: "Italy", tag: "History & food", img: "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?w=800&auto=format&fit=crop&q=70" },
+  { name: "Norway", tag: "Fjords & aurora", img: "https://images.unsplash.com/photo-1520769945061-0a448c463865?w=800&auto=format&fit=crop&q=70" },
+  { name: "India", tag: "Culture & color", img: "https://images.unsplash.com/photo-1564507592333-c60657eea9a2?w=800&auto=format&fit=crop&q=70" },
+  { name: "New Zealand", tag: "Nature & adventure", img: "https://images.unsplash.com/photo-1469521669194-babb45599def?w=800&auto=format&fit=crop&q=70" },
 ];
 
 
