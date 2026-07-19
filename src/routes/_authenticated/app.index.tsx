@@ -45,12 +45,12 @@ const MOODS = [
 ];
 
 const DESTINATIONS = [
-  { name: "Switzerland", tag: "Alps & lakes", img: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&auto=format&fit=crop&q=80" },
+  { name: "Switzerland", tag: "Alps & lakes", img: "https://images.unsplash.com/photo-1753737578775-e8593eaf1140?w=800&auto=format&fit=crop&q=80" },
   { name: "France", tag: "Romance & art", img: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800&auto=format&fit=crop&q=70" },
-  { name: "Italy", tag: "History & food", img: "https://images.unsplash.com/photo-1552483776-2808c0451a66?w=800&auto=format&fit=crop&q=80" },
+  { name: "Italy", tag: "History & food", img: "https://images.unsplash.com/photo-1761558567589-2e0c1f2c411e?w=800&auto=format&fit=crop&q=80" },
   { name: "Norway", tag: "Fjords & aurora", img: norwayImg },
   { name: "India", tag: "Culture & color", img: "https://images.unsplash.com/photo-1548013146-72479768bada?w=800&auto=format&fit=crop&q=70" },
-  { name: "New Zealand", tag: "Nature & adventure", img: "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?w=800&auto=format&fit=crop&q=80" },
+  { name: "New Zealand", tag: "Nature & adventure", img: "https://images.unsplash.com/photo-1706820642477-c7049e15876c?w=800&auto=format&fit=crop&q=80" },
 ];
 
 
