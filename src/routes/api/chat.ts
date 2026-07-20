@@ -31,6 +31,13 @@ type LiveLookupResult = {
   image?: string;
 };
 
+type DuckTopic = { Text?: string; FirstURL?: string; Icon?: { URL?: string } };
+type DuckTopicGroup = { Topics?: DuckTopic[] };
+
+function isDuckTopicGroup(topic: DuckTopic | DuckTopicGroup): topic is DuckTopicGroup {
+  return "Topics" in topic;
+}
+
 function decodeHtml(value: string) {
   return value
     .replace(/&amp;/g, "&")
@@ -69,43 +76,46 @@ async function duckDuckGoLookup(query: string): Promise<LiveLookupResult[]> {
     Answer?: string;
     AnswerType?: string;
     Image?: string;
-    RelatedTopics?: Array<
-      | { Text?: string; FirstURL?: string; Icon?: { URL?: string } }
-      | { Topics?: Array<{ Text?: string; FirstURL?: string; Icon?: { URL?: string } }> }
-    >;
+    RelatedTopics?: Array<DuckTopic | DuckTopicGroup>;
   };
 
   const results: LiveLookupResult[] = [];
   if (data.Answer) {
-    results.push({
+    const result: LiveLookupResult = {
       title: data.AnswerType ? `DuckDuckGo answer: ${data.AnswerType}` : "DuckDuckGo answer",
       url: data.AbstractURL || "https://duckduckgo.com/",
       snippet: decodeHtml(data.Answer),
       source: "DuckDuckGo",
-      image: normalizeImageUrl(data.Image),
-    });
+    };
+    const image = normalizeImageUrl(data.Image);
+    if (image) result.image = image;
+    results.push(result);
   }
   if (data.AbstractText && data.AbstractURL) {
-    results.push({
+    const result: LiveLookupResult = {
       title: data.Heading || "DuckDuckGo result",
       url: data.AbstractURL,
       snippet: decodeHtml(data.AbstractText),
       source: "DuckDuckGo",
-      image: normalizeImageUrl(data.Image),
-    });
+    };
+    const image = normalizeImageUrl(data.Image);
+    if (image) result.image = image;
+    results.push(result);
   }
 
   for (const topic of data.RelatedTopics ?? []) {
-    const items = "Topics" in topic ? topic.Topics ?? [] : [topic];
+    const items: DuckTopic[] = isDuckTopicGroup(topic) ? topic.Topics ?? [] : [topic];
     for (const item of items) {
       if (!item.Text || !item.FirstURL) continue;
-      results.push({
+      const result: LiveLookupResult = {
         title: decodeHtml(item.Text.split(" - ")[0] || "DuckDuckGo related result"),
         url: item.FirstURL,
         snippet: decodeHtml(item.Text),
         source: "DuckDuckGo",
-        image: normalizeImageUrl(item.Icon?.URL),
-      });
+      };
+      const image = normalizeImageUrl(item.Icon?.URL);
+      if (image) result.image = image;
+      results.push(result);
       if (results.length >= 4) return results;
     }
   }
@@ -142,13 +152,15 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
         thumbnail?: { source?: string };
       };
       if (!summary.extract || !summary.content_urls?.desktop?.page) return null;
-      return {
+      const result: LiveLookupResult = {
         title: summary.title || title,
         url: summary.content_urls.desktop.page,
         snippet: decodeHtml(summary.extract),
         source: "Wikipedia",
-        image: normalizeImageUrl(summary.thumbnail?.source),
-      } satisfies LiveLookupResult;
+      };
+      const image = normalizeImageUrl(summary.thumbnail?.source);
+      if (image) result.image = image;
+      return result;
     }),
   );
 
