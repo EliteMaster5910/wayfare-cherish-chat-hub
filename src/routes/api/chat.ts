@@ -11,6 +11,7 @@ Live information rules:
 - For recent facts, sports results, news, prices, schedules, visas, opening hours, weather, or anything that may have changed, you MUST call live_lookup before answering.
 - If the user asks something like "who won", "latest", "current", "today", "2026", "score", "final", or challenges your answer, call live_lookup first.
 - Use source links from live_lookup in the answer. If sources include an image URL, you may show it with markdown image syntax and alt text.
+- Prioritize fresh search/news results over encyclopedia pages when they conflict.
 - Never say an event has not happened just because your training data is old. Verify with live_lookup, then answer from the sources.
 - If live_lookup cannot verify it, say that you could not verify live and avoid guessing.
 
@@ -55,6 +56,45 @@ function normalizeImageUrl(url?: string) {
   if (url.startsWith("//")) return `https:${url}`;
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   return undefined;
+}
+
+function decodeBingRedirect(url: string) {
+  try {
+    const parsed = new URL(url);
+    const encoded = parsed.searchParams.get("u");
+    if (!encoded?.startsWith("a1")) return url;
+    const base64 = encoded.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    return atob(padded);
+  } catch {
+    return url;
+  }
+}
+
+async function bingLookup(query: string): Promise<LiveLookupResult[]> {
+  const searchUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
+  const readerUrl = `https://r.jina.ai/http://r.jina.ai/http://${searchUrl}`;
+  const response = await fetch(readerUrl, {
+    headers: {
+      Accept: "text/markdown,text/plain",
+      "User-Agent": "Mozilla/5.0 WayfareAI/1.0",
+    },
+  });
+  if (!response.ok) return [];
+
+  const markdown = await response.text();
+  const resultPattern = /\n\d+\.\s+## \[(.*?)\]\((.*?)\)\n\n([\s\S]*?)(?=\n\d+\.\s+## \[|$)/g;
+  const results: LiveLookupResult[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = resultPattern.exec(markdown)) && results.length < 6) {
+    const [, rawTitle, rawUrl, rawSnippet] = match;
+    const title = decodeHtml(rawTitle.replace(/\*\*/g, ""));
+    const url = decodeBingRedirect(rawUrl);
+    const snippet = decodeHtml(rawSnippet.replace(/\[[^\]]*\]\([^)]*\)/g, "").slice(0, 900));
+    if (!title || !url || !snippet) continue;
+    results.push({ title, url, snippet, source: "Bing live search" });
+  }
+  return results;
 }
 
 async function duckDuckGoLookup(query: string): Promise<LiveLookupResult[]> {
@@ -170,8 +210,13 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
 }
 
 async function liveLookup(query: string) {
-  const [duck, wiki] = await Promise.allSettled([duckDuckGoLookup(query), wikipediaLookup(query)]);
+  const [bing, duck, wiki] = await Promise.allSettled([
+    bingLookup(query),
+    duckDuckGoLookup(query),
+    wikipediaLookup(query),
+  ]);
   const combined = [
+    ...(bing.status === "fulfilled" ? bing.value : []),
     ...(duck.status === "fulfilled" ? duck.value : []),
     ...(wiki.status === "fulfilled" ? wiki.value : []),
   ];
