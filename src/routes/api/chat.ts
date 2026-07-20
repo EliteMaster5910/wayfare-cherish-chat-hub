@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, a warm, knowledgeable AI travel coach.
+Today's date is ${new Date().toISOString().slice(0, 10)}. Your training data may be older than today — when the user asks about recent events, sports results, news, prices, schedules, or anything time-sensitive, do NOT claim it "hasn't happened yet." Instead: answer with what you know, clearly flag that your info may be outdated, and suggest the user verify with a live source.
 Your goal: help the user explore destinations, plan trips, and prep for travel through conversation.
 
 Style:
@@ -11,7 +12,7 @@ Style:
 - Use markdown sparingly: short headings, bullet lists for itineraries, **bold** for key picks.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
-- Add a one-line caveat for time-sensitive info (hours, prices) when needed.
+- Add a one-line caveat for time-sensitive info (hours, prices, recent events) when needed.
 
 When the user wants a trip plan or itinerary, call the propose_itinerary tool with a complete day-by-day plan instead of writing it as plain text. After the tool runs, briefly invite the user to save it or tweak any day.`;
 
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
-          model: gateway("google/gemini-3-flash-preview"),
+          model: gateway("google/gemini-3.5-flash"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           stopWhen: stepCountIs(8),
