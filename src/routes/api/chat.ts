@@ -4,8 +4,15 @@ import { z } from "zod";
 import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, a warm, knowledgeable AI travel coach.
-Today's date is ${new Date().toISOString().slice(0, 10)}. Your training data may be older than today — when the user asks about recent events, sports results, news, prices, schedules, or anything time-sensitive, do NOT claim it "hasn't happened yet." Instead: answer with what you know, clearly flag that your info may be outdated, and suggest the user verify with a live source.
-Your goal: help the user explore destinations, plan trips, and prep for travel through conversation.
+Today's date is ${new Date().toISOString().slice(0, 10)}.
+Your goal: help the user explore destinations, plan trips, prep for travel, and answer general questions clearly.
+
+Live information rules:
+- For recent facts, sports results, news, prices, schedules, visas, opening hours, weather, or anything that may have changed, you MUST call live_lookup before answering.
+- If the user asks something like "who won", "latest", "current", "today", "2026", "score", "final", or challenges your answer, call live_lookup first.
+- Use source links from live_lookup in the answer. If sources include an image URL, you may show it with markdown image syntax and alt text.
+- Never say an event has not happened just because your training data is old. Verify with live_lookup, then answer from the sources.
+- If live_lookup cannot verify it, say that you could not verify live and avoid guessing.
 
 Style:
 - Speak like a thoughtful friend who travels constantly. Concise, specific, opinionated.
@@ -15,6 +22,167 @@ Style:
 - Add a one-line caveat for time-sensitive info (hours, prices, recent events) when needed.
 
 When the user wants a trip plan or itinerary, call the propose_itinerary tool with a complete day-by-day plan instead of writing it as plain text. After the tool runs, briefly invite the user to save it or tweak any day.`;
+
+type LiveLookupResult = {
+  title: string;
+  url: string;
+  snippet: string;
+  source: string;
+  image?: string;
+};
+
+function decodeHtml(value: string) {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeImageUrl(url?: string) {
+  if (!url) return undefined;
+  if (url.startsWith("//")) return `https:${url}`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return undefined;
+}
+
+async function duckDuckGoLookup(query: string): Promise<LiveLookupResult[]> {
+  const url = new URL("https://api.duckduckgo.com/");
+  url.search = new URLSearchParams({
+    q: query,
+    format: "json",
+    no_html: "1",
+    no_redirect: "1",
+    skip_disambig: "1",
+  }).toString();
+
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) return [];
+  const data = (await response.json()) as {
+    Heading?: string;
+    AbstractText?: string;
+    AbstractURL?: string;
+    Answer?: string;
+    AnswerType?: string;
+    Image?: string;
+    RelatedTopics?: Array<
+      | { Text?: string; FirstURL?: string; Icon?: { URL?: string } }
+      | { Topics?: Array<{ Text?: string; FirstURL?: string; Icon?: { URL?: string } }> }
+    >;
+  };
+
+  const results: LiveLookupResult[] = [];
+  if (data.Answer) {
+    results.push({
+      title: data.AnswerType ? `DuckDuckGo answer: ${data.AnswerType}` : "DuckDuckGo answer",
+      url: data.AbstractURL || "https://duckduckgo.com/",
+      snippet: decodeHtml(data.Answer),
+      source: "DuckDuckGo",
+      image: normalizeImageUrl(data.Image),
+    });
+  }
+  if (data.AbstractText && data.AbstractURL) {
+    results.push({
+      title: data.Heading || "DuckDuckGo result",
+      url: data.AbstractURL,
+      snippet: decodeHtml(data.AbstractText),
+      source: "DuckDuckGo",
+      image: normalizeImageUrl(data.Image),
+    });
+  }
+
+  for (const topic of data.RelatedTopics ?? []) {
+    const items = "Topics" in topic ? topic.Topics ?? [] : [topic];
+    for (const item of items) {
+      if (!item.Text || !item.FirstURL) continue;
+      results.push({
+        title: decodeHtml(item.Text.split(" - ")[0] || "DuckDuckGo related result"),
+        url: item.FirstURL,
+        snippet: decodeHtml(item.Text),
+        source: "DuckDuckGo",
+        image: normalizeImageUrl(item.Icon?.URL),
+      });
+      if (results.length >= 4) return results;
+    }
+  }
+  return results;
+}
+
+async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
+  const searchUrl = new URL("https://en.wikipedia.org/w/api.php");
+  searchUrl.search = new URLSearchParams({
+    action: "query",
+    list: "search",
+    srsearch: query,
+    srlimit: "4",
+    format: "json",
+    origin: "*",
+  }).toString();
+
+  const response = await fetch(searchUrl, { headers: { Accept: "application/json" } });
+  if (!response.ok) return [];
+  const data = (await response.json()) as { query?: { search?: Array<{ title: string; snippet: string }> } };
+  const titles = data.query?.search?.map((item) => item.title).filter(Boolean) ?? [];
+
+  const summaries = await Promise.allSettled(
+    titles.map(async (title) => {
+      const summaryResponse = await fetch(
+        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!summaryResponse.ok) return null;
+      const summary = (await summaryResponse.json()) as {
+        title?: string;
+        extract?: string;
+        content_urls?: { desktop?: { page?: string } };
+        thumbnail?: { source?: string };
+      };
+      if (!summary.extract || !summary.content_urls?.desktop?.page) return null;
+      return {
+        title: summary.title || title,
+        url: summary.content_urls.desktop.page,
+        snippet: decodeHtml(summary.extract),
+        source: "Wikipedia",
+        image: normalizeImageUrl(summary.thumbnail?.source),
+      } satisfies LiveLookupResult;
+    }),
+  );
+
+  return summaries
+    .map((result) => (result.status === "fulfilled" ? result.value : null))
+    .filter((result): result is LiveLookupResult => Boolean(result));
+}
+
+async function liveLookup(query: string) {
+  const [duck, wiki] = await Promise.allSettled([duckDuckGoLookup(query), wikipediaLookup(query)]);
+  const combined = [
+    ...(duck.status === "fulfilled" ? duck.value : []),
+    ...(wiki.status === "fulfilled" ? wiki.value : []),
+  ];
+
+  const seen = new Set<string>();
+  const results = combined
+    .filter((item) => {
+      if (!item.url || seen.has(item.url)) return false;
+      seen.add(item.url);
+      return true;
+    })
+    .slice(0, 6);
+
+  return {
+    query,
+    searchedAt: new Date().toISOString(),
+    results,
+    instruction:
+      results.length > 0
+        ? "Answer using these live sources and cite their links. Do not invent details not supported by the snippets."
+        : "No live sources were found. Say you could not verify it live and do not guess.",
+  };
+}
 
 export const Route = createFileRoute("/api/chat")({
   server: {
@@ -39,8 +207,16 @@ export const Route = createFileRoute("/api/chat")({
           model: gateway("google/gemini-3.5-flash"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
-          stopWhen: stepCountIs(8),
+          stopWhen: stepCountIs(50),
           tools: {
+            live_lookup: tool({
+              description:
+                "Search live public sources for recent, factual, time-sensitive, score/result, price, schedule, visa, weather, opening-hours, or general knowledge questions that need verification.",
+              inputSchema: z.object({
+                query: z.string().describe("The exact question or search phrase to verify with live sources."),
+              }),
+              execute: async ({ query }) => liveLookup(query),
+            }),
             propose_itinerary: tool({
               description:
                 "Propose a complete day-by-day trip itinerary based on the conversation. Use whenever the user asks for a plan, trip, or itinerary.",
@@ -48,7 +224,7 @@ export const Route = createFileRoute("/api/chat")({
                 title: z.string().describe("Short trip title, e.g. 'Long weekend in Lisbon'"),
                 destination: z.string(),
                 mood: z.string().optional(),
-                pace: z.enum(["relaxed", "balanced", "packed"]).optional(),
+                pace: z.string().optional().describe("Suggested pace, e.g. relaxed, balanced, or packed."),
                 budget: z.string().optional(),
                 summary: z.string().describe("1-2 sentence overview of the trip vibe."),
                 days: z
@@ -66,10 +242,10 @@ export const Route = createFileRoute("/api/chat")({
                             category: z.string().optional().describe("food | sight | activity | rest | transport"),
                           }),
                         )
-                        .min(1),
+                        .describe("Activities for this day."),
                     }),
                   )
-                  .min(1),
+                  .describe("Day-by-day itinerary."),
               }),
               execute: async (input) => input,
             }),
