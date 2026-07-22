@@ -448,10 +448,7 @@ export const Route = createFileRoute("/api/chat")({
                   .describe(
                     "A detailed visual prompt for the travel image, e.g. 'a cinematic golden-hour view of Santorini cliffs with blue domes and the Aegean sea'.",
                   ),
-                caption: z
-                  .string()
-                  .optional()
-                  .describe("Short caption for the generated image."),
+                caption: z.string().optional().describe("Short caption for the generated image."),
               }),
               execute: async ({ prompt, caption }) => {
                 const imagePrompt = makeTravelImagePrompt(prompt);
