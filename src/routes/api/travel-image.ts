@@ -6,7 +6,10 @@ function signPrompt(prompt: string, apiKey: string) {
 }
 
 function svgFallback(message: string) {
-  const safe = message.replace(/[<>&"]/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[char] ?? char);
+  const safe = message.replace(
+    /[<>&"]/g,
+    (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[char] ?? char,
+  );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
     <defs>
       <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
@@ -45,8 +48,12 @@ export const Route = createFileRoute("/api/travel-image")({
         const prompt = url.searchParams.get("prompt")?.trim() ?? "";
         const sig = url.searchParams.get("sig")?.trim() ?? "";
 
-        if (!prompt || prompt.length > 900) return imageResponseFromSvg("Image prompt is invalid", 400);
-        if (sig !== signPrompt(prompt, apiKey)) return imageResponseFromSvg("Image link is invalid", 401);
+        if (!prompt || prompt.length > 900) {
+          return imageResponseFromSvg("Image prompt is invalid", 400);
+        }
+        if (sig !== signPrompt(prompt, apiKey)) {
+          return imageResponseFromSvg("Image link is invalid", 401);
+        }
 
         try {
           const response = await fetch("https://ai.gateway.lovable.dev/v1/images/generations", {

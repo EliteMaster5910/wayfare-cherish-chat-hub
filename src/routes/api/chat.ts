@@ -154,7 +154,7 @@ async function duckDuckGoLookup(query: string): Promise<LiveLookupResult[]> {
   }
 
   for (const topic of data.RelatedTopics ?? []) {
-    const items: DuckTopic[] = isDuckTopicGroup(topic) ? topic.Topics ?? [] : [topic];
+    const items: DuckTopic[] = isDuckTopicGroup(topic) ? (topic.Topics ?? []) : [topic];
     for (const item of items) {
       if (!item.Text || !item.FirstURL) continue;
       const result: LiveLookupResult = {
@@ -185,7 +185,9 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
 
   const response = await fetch(searchUrl, { headers: { Accept: "application/json" } });
   if (!response.ok) return [];
-  const data = (await response.json()) as { query?: { search?: Array<{ title: string; snippet: string }> } };
+  const data = (await response.json()) as {
+    query?: { search?: Array<{ title: string; snippet: string }> };
+  };
   const titles = data.query?.search?.map((item) => item.title).filter(Boolean) ?? [];
 
   const summaries = await Promise.allSettled(
@@ -253,7 +255,9 @@ async function liveLookup(query: string) {
 
 type PhotoResult = { title: string; url: string; source_page: string; credit?: string };
 
-async function imageSearch(query: string): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
+async function imageSearch(
+  query: string,
+): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const photos: PhotoResult[] = [];
 
   // 1. Wikimedia Commons — high-quality free photos of places/landmarks.
@@ -298,7 +302,9 @@ async function imageSearch(query: string): Promise<{ query: string; photos: Phot
           title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
           url: src,
           source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
-          credit: info?.extmetadata?.Artist?.value ? decodeHtml(info.extmetadata.Artist.value) : undefined,
+          credit: info?.extmetadata?.Artist?.value
+            ? decodeHtml(info.extmetadata.Artist.value)
+            : undefined,
         });
         if (photos.length >= 6) break;
       }
@@ -344,7 +350,9 @@ async function convertCurrency(amount: number, from: string, to: string) {
       rates?: Record<string, number>;
       time_last_update_utc?: string;
     };
-    if (data.result !== "success" || !data.rates) return { error: "Rate provider returned no data." };
+    if (data.result !== "success" || !data.rates) {
+      return { error: "Rate provider returned no data." };
+    }
     const rate = data.rates[target];
     if (!rate) return { error: `Unknown currency: ${target}` };
     const converted = amount * rate;
@@ -355,7 +363,8 @@ async function convertCurrency(amount: number, from: string, to: string) {
       rate,
       converted: Math.round(converted * 100) / 100,
       as_of: data.time_last_update_utc,
-      instruction: "State the converted amount, the rate used, and the 'as of' date. Round sensibly for the currency.",
+      instruction:
+        "State the converted amount, the rate used, and the 'as of' date. Round sensibly for the currency.",
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Currency lookup failed" };
@@ -412,7 +421,9 @@ export const Route = createFileRoute("/api/chat")({
               description:
                 "Search live public sources for recent, factual, time-sensitive, score/result, price, schedule, visa, weather, opening-hours, or general knowledge questions that need verification.",
               inputSchema: z.object({
-                query: z.string().describe("The exact question or search phrase to verify with live sources."),
+                query: z
+                  .string()
+                  .describe("The exact question or search phrase to verify with live sources."),
               }),
               execute: async ({ query }) => liveLookup(query),
             }),
@@ -420,7 +431,11 @@ export const Route = createFileRoute("/api/chat")({
               description:
                 "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. Returns image URLs the assistant MUST embed with markdown ![alt](url) syntax.",
               inputSchema: z.object({
-                query: z.string().describe("What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'."),
+                query: z
+                  .string()
+                  .describe(
+                    "What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'.",
+                  ),
               }),
               execute: async ({ query }) => imageSearch(query),
             }),
@@ -433,7 +448,10 @@ export const Route = createFileRoute("/api/chat")({
                   .describe(
                     "A detailed visual prompt for the travel image, e.g. 'a cinematic golden-hour view of Santorini cliffs with blue domes and the Aegean sea'.",
                   ),
-                caption: z.string().optional().describe("Short caption for the generated image."),
+                caption: z
+                  .string()
+                  .optional()
+                  .describe("Short caption for the generated image."),
               }),
               execute: async ({ prompt, caption }) => {
                 const imagePrompt = makeTravelImagePrompt(prompt);
@@ -463,7 +481,10 @@ export const Route = createFileRoute("/api/chat")({
                 title: z.string().describe("Short trip title, e.g. 'Long weekend in Lisbon'"),
                 destination: z.string(),
                 mood: z.string().optional(),
-                pace: z.string().optional().describe("Suggested pace, e.g. relaxed, balanced, or packed."),
+                pace: z
+                  .string()
+                  .optional()
+                  .describe("Suggested pace, e.g. relaxed, balanced, or packed."),
                 budget: z.string().optional(),
                 summary: z.string().describe("1-2 sentence overview of the trip vibe."),
                 days: z
@@ -478,7 +499,10 @@ export const Route = createFileRoute("/api/chat")({
                             location: z.string().optional(),
                             start_time: z.string().optional().describe("e.g. '09:30'"),
                             duration_minutes: z.number().int().optional(),
-                            category: z.string().optional().describe("food | sight | activity | rest | transport"),
+                            category: z
+                              .string()
+                              .optional()
+                              .describe("food | sight | activity | rest | transport"),
                           }),
                         )
                         .describe("Activities for this day."),

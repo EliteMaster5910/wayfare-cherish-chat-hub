@@ -90,7 +90,14 @@ function Coach() {
       </div>
     );
   }
-  return <CoachChat initial={initial} prefs={prefs} initialPrompt={prompt} clearSearch={() => navigate({ to: "/app/coach", search: {} })} />;
+  return (
+    <CoachChat
+      initial={initial}
+      prefs={prefs}
+      initialPrompt={prompt}
+      clearSearch={() => navigate({ to: "/app/coach", search: {} })}
+    />
+  );
 }
 
 function CoachChat({
@@ -150,7 +157,10 @@ function CoachChat({
       const newOnes = messages.filter((m) => !savedIds.current.has(m.id));
       if (newOnes.length === 0) return;
       const text = (m: UIMessage) =>
-        m.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
+        m.parts
+          .map((p) => (p.type === "text" ? p.text : ""))
+          .join("")
+          .trim();
       const rows = newOnes
         .filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({
@@ -185,7 +195,9 @@ function CoachChat({
           <img src={logo} alt="" width={24} height={24} className="h-6 w-6" />
           <div>
             <p className="font-display text-base font-semibold leading-none">Wayfare coach</p>
-            <p className="text-[11px] text-muted-foreground">Visual trips, live facts, smart plans</p>
+            <p className="text-[11px] text-muted-foreground">
+              Visual trips, live facts, smart plans
+            </p>
           </div>
         </div>
       </header>
@@ -226,7 +238,9 @@ function CoachChat({
           className="block max-h-40 min-h-[44px] w-full resize-none rounded-2xl bg-transparent px-3 py-2.5 text-sm outline-none"
         />
         <div className="flex items-center justify-between px-2 pb-1">
-          <span className="text-[11px] text-muted-foreground">Try: generate an image of Santorini</span>
+          <span className="text-[11px] text-muted-foreground">
+            Try: generate an image of Santorini
+          </span>
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
@@ -273,13 +287,7 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
   );
 }
 
-function MessageBubble({
-  message,
-  savedIds,
-}: {
-  message: UIMessage;
-  savedIds: Set<string>;
-}) {
+function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Set<string> }) {
   const text = message.parts
     .map((p) => (p.type === "text" ? p.text : ""))
     .join("")
@@ -321,9 +329,13 @@ function MessageBubble({
       )}
       {message.parts.map((part, i) => {
         if (part.type === "tool-propose_itinerary") {
-          const it = (part as { output?: Itinerary; input?: Itinerary }).output ?? (part as { input?: Itinerary }).input;
+          const it =
+            (part as { output?: Itinerary; input?: Itinerary }).output ??
+            (part as { input?: Itinerary }).input;
           if (!it) return null;
-          return <ItineraryCard key={i} itinerary={it} messageId={message.id} savedIds={savedIds} />;
+          return (
+            <ItineraryCard key={i} itinerary={it} messageId={message.id} savedIds={savedIds} />
+          );
         }
         if (part.type === "tool-generate_travel_image") {
           const output = (part as { output?: GeneratedImageOutput }).output;
@@ -377,8 +389,15 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
           rel="noreferrer"
           className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
         >
-          <img src={photo.url} alt={photo.title} loading="lazy" className="aspect-[4/3] w-full object-cover transition group-hover:scale-105" />
-          <p className="line-clamp-2 px-3 py-2 text-xs font-medium text-foreground">{photo.title}</p>
+          <img
+            src={photo.url}
+            alt={photo.title}
+            loading="lazy"
+            className="aspect-[4/3] w-full object-cover transition group-hover:scale-105"
+          />
+          <p className="line-clamp-2 px-3 py-2 text-xs font-medium text-foreground">
+            {photo.title}
+          </p>
         </a>
       ))}
     </div>
@@ -419,7 +438,9 @@ function ItineraryCard({
       <div className="border-b border-border bg-gradient-to-br from-[oklch(0.96_0.025_85)] to-card px-4 py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-accent-foreground/70">Proposed trip</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-accent-foreground/70">
+              Proposed trip
+            </p>
             <h3 className="font-display text-lg font-semibold leading-tight">{itinerary.title}</h3>
             <p className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="h-3 w-3" /> {itinerary.destination}
@@ -437,12 +458,16 @@ function ItineraryCard({
             {saved ? "Saved" : saving ? "Saving…" : "Save trip"}
           </button>
         </div>
-        {itinerary.summary && <p className="mt-2 text-sm text-foreground/80">{itinerary.summary}</p>}
+        {itinerary.summary && (
+          <p className="mt-2 text-sm text-foreground/80">{itinerary.summary}</p>
+        )}
       </div>
       <ol className="divide-y divide-border">
         {itinerary.days.map((d, i) => (
           <li key={i} className="p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Day {i + 1}</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Day {i + 1}
+            </p>
             <p className="font-display text-base font-semibold">{d.title}</p>
             <ul className="mt-2 space-y-2">
               {d.activities.map((a, j) => (
