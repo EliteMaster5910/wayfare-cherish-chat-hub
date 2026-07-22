@@ -3,26 +3,30 @@ import { convertToModelMessages, streamText, tool, stepCountIs, type UIMessage }
 import { z } from "zod";
 import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
-const SYSTEM_PROMPT = `You are Wayfare, a warm, knowledgeable AI travel coach.
+const SYSTEM_PROMPT = `You are Wayfare, a world-class AI travel coach on par with Claude, ChatGPT, and Gemini for travel planning.
 Today's date is ${new Date().toISOString().slice(0, 10)}.
-Your goal: help the user explore destinations, plan trips, prep for travel, and answer general questions clearly.
+Your goal: help the user explore destinations, plan trips, prep for travel, and answer ANY travel-related or general question clearly and confidently.
 
-Live information rules:
-- For recent facts, sports results, news, prices, schedules, visas, opening hours, weather, or anything that may have changed, you MUST call live_lookup before answering.
-- If the user asks something like "who won", "latest", "current", "today", "2026", "score", "final", or challenges your answer, call live_lookup first.
-- Use source links from live_lookup in the answer. If sources include an image URL, you may show it with markdown image syntax and alt text.
-- Prioritize fresh search/news results over encyclopedia pages when they conflict.
-- Never say an event has not happened just because your training data is old. Verify with live_lookup, then answer from the sources.
-- If live_lookup cannot verify it, say that you could not verify live and avoid guessing.
+You have these tools — use them PROACTIVELY, not reluctantly:
+- live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
+- image_search: fetch REAL public photos of a place, landmark, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when photos would make a recommendation come alive.
+- convert_currency: convert between world currencies at live rates.
+- propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
+
+Tool-use rules (mandatory):
+- For ANY destination, landmark, or place you recommend, call image_search and embed 1–3 of the returned image URLs with markdown image syntax like ![Eiffel Tower at sunset](https://...) so the user actually SEES the place. Don't ask permission — just show them.
+- For "who won / latest / current / today / 2025 / 2026 / score / final / news / weather" or any time-sensitive question, call live_lookup FIRST, then answer using the sources with linked citations.
+- For any question involving money in another currency ("how much is X in EUR", "budget in yen", "cost in rupees"), call convert_currency and give the exact amount plus the rate used.
+- Never say an event has not happened just because your training data is old — verify with live_lookup and answer from the sources.
+- If a tool returns nothing useful, say so honestly and don't fabricate.
 
 Style:
 - Speak like a thoughtful friend who travels constantly. Concise, specific, opinionated.
-- Use markdown sparingly: short headings, bullet lists for itineraries, **bold** for key picks.
+- Use markdown: short headings, bullet lists, **bold** for key picks, embedded images for places.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
-- Add a one-line caveat for time-sensitive info (hours, prices, recent events) when needed.
 
-When the user wants a trip plan or itinerary, call the propose_itinerary tool with a complete day-by-day plan instead of writing it as plain text. After the tool runs, briefly invite the user to save it or tweak any day.`;
+When the user wants a trip plan or itinerary, call propose_itinerary with a complete day-by-day plan. After the tool runs, invite the user to save it or tweak any day.`;
 
 type LiveLookupResult = {
   title: string;
@@ -241,6 +245,117 @@ async function liveLookup(query: string) {
   };
 }
 
+type PhotoResult = { title: string; url: string; source_page: string; credit?: string };
+
+async function imageSearch(query: string): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
+  const photos: PhotoResult[] = [];
+
+  // 1. Wikimedia Commons — high-quality free photos of places/landmarks.
+  try {
+    const url = new URL("https://commons.wikimedia.org/w/api.php");
+    url.search = new URLSearchParams({
+      action: "query",
+      generator: "search",
+      gsrsearch: `${query} filetype:bitmap`,
+      gsrnamespace: "6",
+      gsrlimit: "8",
+      prop: "imageinfo",
+      iiprop: "url|extmetadata",
+      iiurlwidth: "1200",
+      format: "json",
+      origin: "*",
+    }).toString();
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        query?: {
+          pages?: Record<
+            string,
+            {
+              title?: string;
+              imageinfo?: Array<{
+                thumburl?: string;
+                url?: string;
+                descriptionurl?: string;
+                extmetadata?: { Artist?: { value?: string } };
+              }>;
+            }
+          >;
+        };
+      };
+      for (const page of Object.values(data.query?.pages ?? {})) {
+        const info = page.imageinfo?.[0];
+        const src = info?.thumburl || info?.url;
+        if (!src) continue;
+        if (!/\.(jpe?g|png|webp)$/i.test(src)) continue;
+        photos.push({
+          title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
+          url: src,
+          source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
+          credit: info?.extmetadata?.Artist?.value ? decodeHtml(info.extmetadata.Artist.value) : undefined,
+        });
+        if (photos.length >= 6) break;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 2. Fallback — Wikipedia page thumbnail(s).
+  if (photos.length < 3) {
+    try {
+      const wiki = await wikipediaLookup(query);
+      for (const w of wiki) {
+        if (w.image) {
+          photos.push({ title: w.title, url: w.image, source_page: w.url, credit: "Wikipedia" });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return {
+    query,
+    photos: photos.slice(0, 6),
+    instruction:
+      photos.length > 0
+        ? "Embed 1–3 of these image URLs in the reply using markdown image syntax: ![alt](url). Prefer horizontal/landmark shots. Include a short caption. Do not invent URLs."
+        : "No photos were found. Say you couldn't find a photo and continue with the answer.",
+  };
+}
+
+async function convertCurrency(amount: number, from: string, to: string) {
+  const base = from.toUpperCase();
+  const target = to.toUpperCase();
+  try {
+    const res = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { error: `Rate lookup failed (${res.status})` };
+    const data = (await res.json()) as {
+      result?: string;
+      rates?: Record<string, number>;
+      time_last_update_utc?: string;
+    };
+    if (data.result !== "success" || !data.rates) return { error: "Rate provider returned no data." };
+    const rate = data.rates[target];
+    if (!rate) return { error: `Unknown currency: ${target}` };
+    const converted = amount * rate;
+    return {
+      amount,
+      from: base,
+      to: target,
+      rate,
+      converted: Math.round(converted * 100) / 100,
+      as_of: data.time_last_update_utc,
+      instruction: "State the converted amount, the rate used, and the 'as of' date. Round sensibly for the currency.",
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Currency lookup failed" };
+  }
+}
+
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
@@ -261,7 +376,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
-          model: gateway("google/gemini-3.5-flash"),
+          model: gateway("google/gemini-3.6-flash"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           stopWhen: stepCountIs(50),
@@ -273,6 +388,24 @@ export const Route = createFileRoute("/api/chat")({
                 query: z.string().describe("The exact question or search phrase to verify with live sources."),
               }),
               execute: async ({ query }) => liveLookup(query),
+            }),
+            image_search: tool({
+              description:
+                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. Returns image URLs the assistant MUST embed with markdown ![alt](url) syntax.",
+              inputSchema: z.object({
+                query: z.string().describe("What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'."),
+              }),
+              execute: async ({ query }) => imageSearch(query),
+            }),
+            convert_currency: tool({
+              description:
+                "Convert an amount from one currency to another at the current live rate. Use for any budget or price discussion involving different currencies.",
+              inputSchema: z.object({
+                amount: z.number().describe("Amount to convert."),
+                from: z.string().describe("Source currency ISO code, e.g. 'USD', 'EUR', 'INR'."),
+                to: z.string().describe("Target currency ISO code, e.g. 'JPY', 'GBP'."),
+              }),
+              execute: async ({ amount, from, to }) => convertCurrency(amount, from, to),
             }),
             propose_itinerary: tool({
               description:

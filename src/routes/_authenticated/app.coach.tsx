@@ -284,8 +284,21 @@ function MessageBubble({
   return (
     <div className="space-y-3">
       {text && (
-        <div className="prose prose-sm max-w-none text-foreground prose-headings:font-display prose-headings:text-foreground prose-strong:text-foreground prose-a:text-foreground">
-          <ReactMarkdown>{text}</ReactMarkdown>
+        <div className="prose prose-sm max-w-none text-foreground prose-headings:font-display prose-headings:text-foreground prose-strong:text-foreground prose-a:text-foreground prose-img:rounded-2xl prose-img:my-3 prose-img:w-full">
+          <ReactMarkdown
+            components={{
+              img: ({ src, alt }) => (
+                <img
+                  src={typeof src === "string" ? src : ""}
+                  alt={alt ?? ""}
+                  loading="lazy"
+                  className="my-3 w-full rounded-2xl object-cover shadow-md"
+                />
+              ),
+            }}
+          >
+            {text}
+          </ReactMarkdown>
         </div>
       )}
       {message.parts.map((part, i) => {
