@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { convertToModelMessages, streamText, tool, stepCountIs, type UIMessage } from "ai";
+import { createHmac } from "crypto";
 import { z } from "zod";
 import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
@@ -10,19 +11,24 @@ Your goal: help the user explore destinations, plan trips, prep for travel, and 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
 - image_search: fetch REAL public photos of a place, landmark, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when photos would make a recommendation come alive.
+- generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- For ANY destination, landmark, or place you recommend, call image_search and embed 1–3 of the returned image URLs with markdown image syntax like ![Eiffel Tower at sunset](https://...) so the user actually SEES the place. Don't ask permission — just show them.
+- If the user asks to generate/create/make an image or picture, call generate_travel_image immediately. Never say you cannot generate images.
+- For real-world destination recommendations, call image_search and embed 1–3 returned image URLs with markdown image syntax like ![Eiffel Tower at sunset](https://...) so the user actually SEES the place. Don't ask permission — just show them.
 - For "who won / latest / current / today / 2025 / 2026 / score / final / news / weather" or any time-sensitive question, call live_lookup FIRST, then answer using the sources with linked citations.
 - For any question involving money in another currency ("how much is X in EUR", "budget in yen", "cost in rupees"), call convert_currency and give the exact amount plus the rate used.
 - Never say an event has not happened just because your training data is old — verify with live_lookup and answer from the sources.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
 
-Style:
-- Speak like a thoughtful friend who travels constantly. Concise, specific, opinionated.
-- Use markdown: short headings, bullet lists, **bold** for key picks, embedded images for places.
+Mobile response style (mandatory — never send a wall of text):
+- Speak like a thoughtful friend who travels constantly: concise, specific, opinionated.
+- Use markdown with a short heading, then bullets or a tiny table.
+- Keep paragraphs to 1 short sentence. Prefer 3–6 bullets over paragraphs.
+- Put the direct answer first. Use **bold** for key picks, prices, dates, and warnings.
+- End with one useful next step or one focused follow-up question.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
 
@@ -356,6 +362,26 @@ async function convertCurrency(amount: number, from: string, to: string) {
   }
 }
 
+function signTravelImagePrompt(prompt: string, apiKey: string) {
+  return createHmac("sha256", apiKey).update(prompt).digest("hex").slice(0, 40);
+}
+
+function buildGeneratedImageUrl(prompt: string, apiKey: string) {
+  const params = new URLSearchParams({
+    prompt,
+    sig: signTravelImagePrompt(prompt, apiKey),
+  });
+  return `/api/travel-image?${params.toString()}`;
+}
+
+function makeTravelImagePrompt(input: string) {
+  return [
+    "Photorealistic vibrant travel magazine image",
+    input,
+    "beautiful natural light, rich colors, inviting atmosphere, high detail, no text, no watermark, no logo",
+  ].join(", ");
+}
+
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
@@ -376,9 +402,10 @@ export const Route = createFileRoute("/api/chat")({
 
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
-          model: gateway("google/gemini-3.6-flash"),
+          model: gateway("openai/gpt-5.4-mini"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
+          providerOptions: { lovable: { service_tier: "priority" } },
           stopWhen: stepCountIs(50),
           tools: {
             live_lookup: tool({
@@ -396,6 +423,28 @@ export const Route = createFileRoute("/api/chat")({
                 query: z.string().describe("What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'."),
               }),
               execute: async ({ query }) => imageSearch(query),
+            }),
+            generate_travel_image: tool({
+              description:
+                "Generate a brand-new AI travel image for a destination, landmark, mood, itinerary cover, postcard, or visual scene. Use this whenever the user asks to generate/create/make an image or picture.",
+              inputSchema: z.object({
+                prompt: z
+                  .string()
+                  .describe(
+                    "A detailed visual prompt for the travel image, e.g. 'a cinematic golden-hour view of Santorini cliffs with blue domes and the Aegean sea'.",
+                  ),
+                caption: z.string().optional().describe("Short caption for the generated image."),
+              }),
+              execute: async ({ prompt, caption }) => {
+                const imagePrompt = makeTravelImagePrompt(prompt);
+                return {
+                  image_url: buildGeneratedImageUrl(imagePrompt, key),
+                  caption: caption ?? "Generated travel image",
+                  prompt: imagePrompt,
+                  instruction:
+                    "The UI will display this generated image. In the text reply, keep it short: one line caption plus 2-3 helpful bullets.",
+                };
+              },
             }),
             convert_currency: tool({
               description:

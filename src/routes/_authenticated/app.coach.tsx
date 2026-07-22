@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import ReactMarkdown from "react-markdown";
-import { ArrowUp, MapPin, Clock, BookmarkPlus, Sparkles } from "lucide-react";
+import { ArrowUp, MapPin, Clock, BookmarkPlus, ImageIcon, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { saveItinerary } from "@/lib/wayfare.functions";
@@ -36,6 +36,17 @@ type Itinerary = {
       category?: string;
     }[];
   }[];
+};
+
+type GeneratedImageOutput = {
+  image_url?: string;
+  caption?: string;
+  prompt?: string;
+  error?: string;
+};
+
+type PhotoSearchOutput = {
+  photos?: { title: string; url: string; source_page?: string; credit?: string }[];
 };
 
 function Coach() {
@@ -167,13 +178,14 @@ function CoachChat({
   const isLoading = status === "submitted" || status === "streaming";
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-2xl flex-col px-4 pt-4">
+    <div className="relative mx-auto flex min-h-screen max-w-2xl flex-col overflow-hidden px-4 pt-4">
+      <div className="pointer-events-none absolute inset-x-[-30%] top-[-180px] -z-10 h-[380px] rounded-full bg-[radial-gradient(circle,oklch(0.88_0.14_78_/_0.42),transparent_65%)]" />
       <header className="flex items-center justify-between pb-2">
         <div className="flex items-center gap-2">
           <img src={logo} alt="" width={24} height={24} className="h-6 w-6" />
           <div>
             <p className="font-display text-base font-semibold leading-none">Wayfare coach</p>
-            <p className="text-[11px] text-muted-foreground">Always-on travel companion</p>
+            <p className="text-[11px] text-muted-foreground">Visual trips, live facts, smart plans</p>
           </div>
         </div>
       </header>
@@ -184,12 +196,12 @@ function CoachChat({
           <MessageBubble key={m.id} message={m} savedIds={savedIds.current} />
         ))}
         {isLoading && (
-          <div className="flex items-center gap-2 pl-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground shadow-sm backdrop-blur">
             <span className="relative inline-block h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
             </span>
-            Thinking…
+            Building your answer…
           </div>
         )}
         <div ref={endRef} />
@@ -197,7 +209,7 @@ function CoachChat({
 
       <form
         onSubmit={handleSubmit}
-        className="sticky bottom-20 mb-2 mt-2 rounded-3xl border border-border bg-card p-2 shadow-lg"
+        className="sticky bottom-20 mb-2 mt-2 rounded-3xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur"
       >
         <textarea
           ref={taRef}
@@ -210,15 +222,15 @@ function CoachChat({
             }
           }}
           rows={1}
-          placeholder="Tell me about your trip… (dates, vibe, budget)"
+          placeholder="Ask for a trip, live fact, currency, or image…"
           className="block max-h-40 min-h-[44px] w-full resize-none rounded-2xl bg-transparent px-3 py-2.5 text-sm outline-none"
         />
         <div className="flex items-center justify-between px-2 pb-1">
-          <span className="text-[11px] text-muted-foreground">Shift+Enter for new line</span>
+          <span className="text-[11px] text-muted-foreground">Try: generate an image of Santorini</span>
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition disabled:opacity-40"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-sm transition disabled:opacity-40"
             aria-label="Send"
           >
             <ArrowUp className="h-4 w-4" />
@@ -231,24 +243,27 @@ function CoachChat({
 
 function EmptyState({ onPick }: { onPick: (p: string) => void }) {
   const seeds = [
-    "Plan a 4-day relaxing trip to Lisbon under $1,200.",
-    "Where should I go in October if I want sun and great food?",
-    "Help me build a 7-day Japan itinerary, first time visiting.",
+    "Generate an image of Santorini at golden hour.",
+    "Show me 3 beautiful places in Switzerland with photos.",
+    "Convert 500 USD to euros for a Paris budget.",
+    "Plan a 5-day Spain trip with food, beaches, and nightlife.",
   ];
   return (
-    <div className="rounded-3xl border border-dashed border-border p-6 text-center">
-      <Sparkles className="mx-auto h-6 w-6 text-accent" />
-      <h2 className="mt-2 font-display text-xl">Let's plan something good.</h2>
+    <div className="overflow-hidden rounded-3xl border border-border bg-card/90 p-5 text-center shadow-lg backdrop-blur">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-sm">
+        <Wand2 className="h-6 w-6" />
+      </div>
+      <h2 className="mt-3 font-display text-xl">What should we see first?</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Describe how you want to feel, where you're thinking, or just ask for ideas.
+        Ask for photos, generated scenes, live travel facts, currency, or a full itinerary.
       </p>
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="mt-4 grid gap-2">
         {seeds.map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => onPick(s)}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-left text-sm hover:bg-muted"
+            className="rounded-2xl border border-border bg-background/80 px-3 py-2.5 text-left text-sm font-medium shadow-sm transition hover:border-accent hover:bg-sand"
           >
             {s}
           </button>
@@ -284,15 +299,18 @@ function MessageBubble({
   return (
     <div className="space-y-3">
       {text && (
-        <div className="prose prose-sm max-w-none text-foreground prose-headings:font-display prose-headings:text-foreground prose-strong:text-foreground prose-a:text-foreground prose-img:rounded-2xl prose-img:my-3 prose-img:w-full">
+        <div className="prose prose-sm max-w-none text-foreground prose-headings:mb-2 prose-headings:mt-3 prose-headings:font-display prose-headings:text-foreground prose-p:my-1.5 prose-p:leading-relaxed prose-strong:text-foreground prose-a:text-foreground prose-ul:my-2 prose-li:my-0.5 prose-img:my-3 prose-img:aspect-[4/3] prose-img:w-full prose-img:rounded-2xl prose-img:object-cover prose-img:shadow-md">
           <ReactMarkdown
             components={{
+              p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+              ul: ({ children }) => <ul className="space-y-1.5 pl-5">{children}</ul>,
+              li: ({ children }) => <li className="pl-1 leading-relaxed">{children}</li>,
               img: ({ src, alt }) => (
                 <img
                   src={typeof src === "string" ? src : ""}
                   alt={alt ?? ""}
                   loading="lazy"
-                  className="my-3 w-full rounded-2xl object-cover shadow-md"
+                  className="my-3 aspect-[4/3] w-full rounded-2xl object-cover shadow-md"
                 />
               ),
             }}
@@ -307,8 +325,62 @@ function MessageBubble({
           if (!it) return null;
           return <ItineraryCard key={i} itinerary={it} messageId={message.id} savedIds={savedIds} />;
         }
+        if (part.type === "tool-generate_travel_image") {
+          const output = (part as { output?: GeneratedImageOutput }).output;
+          return <GeneratedImageCard key={i} output={output} />;
+        }
+        if (part.type === "tool-image_search") {
+          const output = (part as { output?: PhotoSearchOutput }).output;
+          if (!output?.photos?.length) return null;
+          return <PhotoGrid key={i} photos={output.photos.slice(0, 3)} />;
+        }
         return null;
       })}
+    </div>
+  );
+}
+
+function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
+  if (!output?.image_url) {
+    return (
+      <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/90 p-3 text-sm text-muted-foreground shadow-sm">
+        <ImageIcon className="h-4 w-4 text-accent" />
+        Creating your travel image…
+      </div>
+    );
+  }
+
+  return (
+    <figure className="overflow-hidden rounded-3xl border border-border bg-card shadow-lg">
+      <img
+        src={output.image_url}
+        alt={output.caption ?? "Generated travel image"}
+        loading="lazy"
+        className="aspect-[4/3] w-full bg-muted object-cover"
+      />
+      <figcaption className="flex items-start gap-2 px-4 py-3 text-sm text-muted-foreground">
+        <Wand2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <span>{output.caption ?? "Generated travel image"}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]> }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-3">
+      {photos.map((photo) => (
+        <a
+          key={photo.url}
+          href={photo.source_page ?? photo.url}
+          target="_blank"
+          rel="noreferrer"
+          className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+        >
+          <img src={photo.url} alt={photo.title} loading="lazy" className="aspect-[4/3] w-full object-cover transition group-hover:scale-105" />
+          <p className="line-clamp-2 px-3 py-2 text-xs font-medium text-foreground">{photo.title}</p>
+        </a>
+      ))}
     </div>
   );
 }
