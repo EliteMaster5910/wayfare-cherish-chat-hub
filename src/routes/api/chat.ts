@@ -376,7 +376,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
-          model: gateway("google/gemini-3.5-flash"),
+          model: gateway("google/gemini-3.6-flash"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           stopWhen: stepCountIs(50),
@@ -388,6 +388,24 @@ export const Route = createFileRoute("/api/chat")({
                 query: z.string().describe("The exact question or search phrase to verify with live sources."),
               }),
               execute: async ({ query }) => liveLookup(query),
+            }),
+            image_search: tool({
+              description:
+                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. Returns image URLs the assistant MUST embed with markdown ![alt](url) syntax.",
+              inputSchema: z.object({
+                query: z.string().describe("What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'."),
+              }),
+              execute: async ({ query }) => imageSearch(query),
+            }),
+            convert_currency: tool({
+              description:
+                "Convert an amount from one currency to another at the current live rate. Use for any budget or price discussion involving different currencies.",
+              inputSchema: z.object({
+                amount: z.number().describe("Amount to convert."),
+                from: z.string().describe("Source currency ISO code, e.g. 'USD', 'EUR', 'INR'."),
+                to: z.string().describe("Target currency ISO code, e.g. 'JPY', 'GBP'."),
+              }),
+              execute: async ({ amount, from, to }) => convertCurrency(amount, from, to),
             }),
             propose_itinerary: tool({
               description:
