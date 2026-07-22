@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiTravelImageRouteImport } from './routes/api/travel-image'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
@@ -33,6 +34,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTravelImageRoute = ApiTravelImageRouteImport.update({
+  id: '/api/travel-image',
+  path: '/api/travel-image',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/travel-image': typeof ApiTravelImageRoute
   '/_authenticated/app/coach': typeof AuthenticatedAppCoachRoute
   '/_authenticated/app/profile': typeof AuthenticatedAppProfileRoute
   '/_authenticated/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/onboarding'
     | '/api/chat'
+    | '/api/travel-image'
     | '/app/coach'
     | '/app/profile'
     | '/app/trips'
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/onboarding'
     | '/api/chat'
+    | '/api/travel-image'
     | '/app/coach'
     | '/app/profile'
     | '/app/trips'
@@ -146,6 +157,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app'
     | '/_authenticated/onboarding'
     | '/api/chat'
+    | '/api/travel-image'
     | '/_authenticated/app/coach'
     | '/_authenticated/app/profile'
     | '/_authenticated/app/trips'
@@ -158,6 +170,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiTravelImageRoute: typeof ApiTravelImageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -181,6 +194,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/travel-image': {
+      id: '/api/travel-image'
+      path: '/api/travel-image'
+      fullPath: '/api/travel-image'
+      preLoaderRoute: typeof ApiTravelImageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
@@ -290,6 +310,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiTravelImageRoute: ApiTravelImageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
