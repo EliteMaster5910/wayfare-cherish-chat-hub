@@ -245,6 +245,117 @@ async function liveLookup(query: string) {
   };
 }
 
+type PhotoResult = { title: string; url: string; source_page: string; credit?: string };
+
+async function imageSearch(query: string): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
+  const photos: PhotoResult[] = [];
+
+  // 1. Wikimedia Commons — high-quality free photos of places/landmarks.
+  try {
+    const url = new URL("https://commons.wikimedia.org/w/api.php");
+    url.search = new URLSearchParams({
+      action: "query",
+      generator: "search",
+      gsrsearch: `${query} filetype:bitmap`,
+      gsrnamespace: "6",
+      gsrlimit: "8",
+      prop: "imageinfo",
+      iiprop: "url|extmetadata",
+      iiurlwidth: "1200",
+      format: "json",
+      origin: "*",
+    }).toString();
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        query?: {
+          pages?: Record<
+            string,
+            {
+              title?: string;
+              imageinfo?: Array<{
+                thumburl?: string;
+                url?: string;
+                descriptionurl?: string;
+                extmetadata?: { Artist?: { value?: string } };
+              }>;
+            }
+          >;
+        };
+      };
+      for (const page of Object.values(data.query?.pages ?? {})) {
+        const info = page.imageinfo?.[0];
+        const src = info?.thumburl || info?.url;
+        if (!src) continue;
+        if (!/\.(jpe?g|png|webp)$/i.test(src)) continue;
+        photos.push({
+          title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
+          url: src,
+          source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
+          credit: info?.extmetadata?.Artist?.value ? decodeHtml(info.extmetadata.Artist.value) : undefined,
+        });
+        if (photos.length >= 6) break;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 2. Fallback — Wikipedia page thumbnail(s).
+  if (photos.length < 3) {
+    try {
+      const wiki = await wikipediaLookup(query);
+      for (const w of wiki) {
+        if (w.image) {
+          photos.push({ title: w.title, url: w.image, source_page: w.url, credit: "Wikipedia" });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return {
+    query,
+    photos: photos.slice(0, 6),
+    instruction:
+      photos.length > 0
+        ? "Embed 1–3 of these image URLs in the reply using markdown image syntax: ![alt](url). Prefer horizontal/landmark shots. Include a short caption. Do not invent URLs."
+        : "No photos were found. Say you couldn't find a photo and continue with the answer.",
+  };
+}
+
+async function convertCurrency(amount: number, from: string, to: string) {
+  const base = from.toUpperCase();
+  const target = to.toUpperCase();
+  try {
+    const res = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { error: `Rate lookup failed (${res.status})` };
+    const data = (await res.json()) as {
+      result?: string;
+      rates?: Record<string, number>;
+      time_last_update_utc?: string;
+    };
+    if (data.result !== "success" || !data.rates) return { error: "Rate provider returned no data." };
+    const rate = data.rates[target];
+    if (!rate) return { error: `Unknown currency: ${target}` };
+    const converted = amount * rate;
+    return {
+      amount,
+      from: base,
+      to: target,
+      rate,
+      converted: Math.round(converted * 100) / 100,
+      as_of: data.time_last_update_utc,
+      instruction: "State the converted amount, the rate used, and the 'as of' date. Round sensibly for the currency.",
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Currency lookup failed" };
+  }
+}
+
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
