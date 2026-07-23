@@ -17,17 +17,20 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 
 Tool-use rules (mandatory):
 - If the user asks to generate/create/make an image or picture, call generate_travel_image immediately. Never say you cannot generate images.
-- For real-world destination recommendations, call image_search and embed 1–3 returned image URLs with markdown image syntax like ![Eiffel Tower at sunset](https://...) so the user actually SEES the place. Don't ask permission — just show them.
+- If the user asks to show/see photos, pictures, images, views, or beautiful places, call image_search immediately. Never say you cannot show photos.
+- For real-world destination recommendations, call image_search and use the returned photos as the visual basis for the answer. The app UI renders those photos as a gallery, so write captions and reasons that match the images. Don't ask permission — just show them.
 - For "who won / latest / current / today / 2025 / 2026 / score / final / news / weather" or any time-sensitive question, call live_lookup FIRST, then answer using the sources with linked citations.
 - For any question involving money in another currency ("how much is X in EUR", "budget in yen", "cost in rupees"), call convert_currency and give the exact amount plus the rate used.
 - Never say an event has not happened just because your training data is old — verify with live_lookup and answer from the sources.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
 
-Mobile response style (mandatory — never send a wall of text):
-- Speak like a thoughtful friend who travels constantly: concise, specific, opinionated.
-- Use markdown with a short heading, then bullets or a tiny table.
-- Keep paragraphs to 1 short sentence. Prefer 3–6 bullets over paragraphs.
-- Put the direct answer first. Use **bold** for key picks, prices, dates, and warnings.
+Premium response style (mandatory — rich, readable, never ugly):
+- Do NOT answer as one dense paragraph. Every response must have clear spacing, markdown headings, and visual hierarchy.
+- Give a complete answer, not a tiny answer: use a warm intro line, then 2–5 titled sections with bullets, mini tables, or ranked picks.
+- Keep each paragraph to 1–2 comfortable lines. Use blank lines between ideas.
+- Use **bold** for the main answer, best places, prices, dates, warnings, scores, and travel decisions.
+- For place suggestions, structure like a travel magazine: **why go**, **best time**, **what to see**, **vibe**, **photo/caption**.
+- For lists of destinations, give 3–6 strong picks with one vivid reason each, not generic filler.
 - End with one useful next step or one focused follow-up question.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
@@ -255,12 +258,71 @@ async function liveLookup(query: string) {
 
 type PhotoResult = { title: string; url: string; source_page: string; credit?: string };
 
+function pushPhoto(photos: PhotoResult[], photo: PhotoResult) {
+  const url = normalizeImageUrl(photo.url);
+  if (!url) return;
+  if (/\.svg($|\?)/i.test(url)) return;
+  if (photos.some((item) => item.url === url)) return;
+  photos.push({ ...photo, url });
+}
+
+async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
+  const url = new URL("https://api.openverse.engineering/v1/images/");
+  url.search = new URLSearchParams({
+    q: query,
+    page_size: "8",
+    mature: "false",
+  }).toString();
+
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    results?: Array<{
+      title?: string;
+      url?: string;
+      thumbnail?: string;
+      foreign_landing_url?: string;
+      creator?: string;
+    }>;
+  };
+
+  const photos: PhotoResult[] = [];
+  for (const item of data.results ?? []) {
+    const src = item.thumbnail || item.url;
+    if (!src) continue;
+    pushPhoto(photos, {
+      title: decodeHtml(item.title || query),
+      url: src,
+      source_page: item.foreign_landing_url || item.url || "https://openverse.org/",
+      credit: item.creator ? decodeHtml(item.creator) : "Openverse",
+    });
+  }
+  return photos;
+}
+
 async function imageSearch(
   query: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const photos: PhotoResult[] = [];
 
-  // 1. Wikimedia Commons — high-quality free photos of places/landmarks.
+  // 1. Wikipedia thumbnails are reliable for landmarks, cities, regions, and countries.
+  try {
+    const wiki = await wikipediaLookup(query);
+    for (const w of wiki) {
+      if (w.image) {
+        pushPhoto(photos, {
+          title: w.title,
+          url: w.image,
+          source_page: w.url,
+          credit: "Wikipedia",
+        });
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 2. Wikimedia Commons — high-quality free photos of places/landmarks.
   try {
     const url = new URL("https://commons.wikimedia.org/w/api.php");
     url.search = new URLSearchParams({
@@ -297,8 +359,7 @@ async function imageSearch(
         const info = page.imageinfo?.[0];
         const src = info?.thumburl || info?.url;
         if (!src) continue;
-        if (!/\.(jpe?g|png|webp)$/i.test(src)) continue;
-        photos.push({
+        pushPhoto(photos, {
           title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
           url: src,
           source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
@@ -313,14 +374,13 @@ async function imageSearch(
     /* ignore */
   }
 
-  // 2. Fallback — Wikipedia page thumbnail(s).
-  if (photos.length < 3) {
+  // 3. Openverse fallback widens coverage for beaches, hotels, food, and lesser-known places.
+  if (photos.length < 4) {
     try {
-      const wiki = await wikipediaLookup(query);
-      for (const w of wiki) {
-        if (w.image) {
-          photos.push({ title: w.title, url: w.image, source_page: w.url, credit: "Wikipedia" });
-        }
+      const openverse = await openverseImageSearch(query);
+      for (const photo of openverse) {
+        pushPhoto(photos, photo);
+        if (photos.length >= 6) break;
       }
     } catch {
       /* ignore */
@@ -332,8 +392,8 @@ async function imageSearch(
     photos: photos.slice(0, 6),
     instruction:
       photos.length > 0
-        ? "Embed 1–3 of these image URLs in the reply using markdown image syntax: ![alt](url). Prefer horizontal/landmark shots. Include a short caption. Do not invent URLs."
-        : "No photos were found. Say you couldn't find a photo and continue with the answer.",
+        ? "The UI will display these photos as a gallery. In the reply, write a polished travel-magazine style answer with captions/reasons for the best images. Do not say you cannot show photos. Do not invent URLs."
+        : "No photos were found from public sources. Say you could not fetch reliable photos right now, then still answer helpfully.",
   };
 }
 
@@ -429,7 +489,7 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. Returns image URLs the assistant MUST embed with markdown ![alt](url) syntax.",
+                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays returned images in a gallery.",
               inputSchema: z.object({
                 query: z
                   .string()
