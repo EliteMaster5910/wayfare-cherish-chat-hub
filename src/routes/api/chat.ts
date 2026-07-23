@@ -484,7 +484,7 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. Returns image URLs the assistant MUST embed with markdown ![alt](url) syntax.",
+                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays returned images in a gallery.",
               inputSchema: z.object({
                 query: z
                   .string()

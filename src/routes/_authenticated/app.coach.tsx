@@ -378,34 +378,38 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
         </span>
       </div>
       <div className="grid gap-2 p-2 sm:grid-cols-2">
-      {photos.map((photo, index) => (
-        <a
-          key={photo.url}
-          href={photo.source_page ?? photo.url}
-          target="_blank"
-          rel="noreferrer"
-          className={
-            index === 0
-              ? "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:col-span-2"
-              : "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-          }
-        >
-          <img
-            src={photo.url}
-            alt={photo.title}
-            loading="lazy"
+        {photos.map((photo, index) => (
+          <a
+            key={photo.url}
+            href={photo.source_page ?? photo.url}
+            target="_blank"
+            rel="noreferrer"
             className={
               index === 0
-                ? "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
-                : "aspect-[5/4] w-full object-cover transition duration-500 group-hover:scale-105"
+                ? "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:col-span-2"
+                : "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
             }
-          />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-3 pt-10">
-            <p className="line-clamp-2 text-xs font-semibold text-background">{photo.title}</p>
-            {photo.credit && <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>}
-          </div>
-        </a>
-      ))}
+          >
+            <img
+              src={photo.url}
+              alt={photo.title}
+              loading="lazy"
+              className={
+                index === 0
+                  ? "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
+                  : "aspect-[5/4] w-full object-cover transition duration-500 group-hover:scale-105"
+              }
+            />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-3 pt-10">
+              <p className="line-clamp-2 text-xs font-semibold text-background">{photo.title}</p>
+              {photo.credit && (
+                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">
+                  {photo.credit}
+                </p>
+              )}
+            </div>
+          </a>
+        ))}
       </div>
     </div>
   );
