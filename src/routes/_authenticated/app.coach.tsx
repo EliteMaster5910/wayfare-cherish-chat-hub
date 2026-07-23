@@ -4,12 +4,24 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import ReactMarkdown from "react-markdown";
-import { ArrowUp, MapPin, Clock, BookmarkPlus, ImageIcon, Wand2 } from "lucide-react";
+import { MapPin, Clock, BookmarkPlus, ImageIcon, Wand2, Camera, Globe2 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { saveItinerary } from "@/lib/wayfare.functions";
 import logo from "@/assets/wayfare-logo.png";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 
 const searchSchema = z.object({ prompt: z.string().optional() });
 
@@ -126,7 +138,6 @@ function CoachChat({
 
   const [input, setInput] = useState("");
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   const savedIds = useRef<Set<string>>(new Set());
 
   // Focus textarea on mount
@@ -142,11 +153,6 @@ function CoachChat({
     sendMessage({ text: initialPrompt });
     clearSearch();
   }, [initialPrompt, sendMessage, clearSearch]);
-
-  // Scroll to bottom on new messages
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, status]);
 
   // Persist newly arrived messages
   useEffect(() => {
@@ -176,9 +182,8 @@ function CoachChat({
     })();
   }, [messages, status]);
 
-  function handleSubmit(e?: React.FormEvent) {
-    e?.preventDefault();
-    const text = input.trim();
+  function handleSubmit(textValue = input) {
+    const text = textValue.trim();
     if (!text || status === "streaming" || status === "submitted") return;
     sendMessage({ text });
     setInput("");
@@ -188,8 +193,8 @@ function CoachChat({
   const isLoading = status === "submitted" || status === "streaming";
 
   return (
-    <div className="relative mx-auto flex min-h-screen max-w-2xl flex-col overflow-hidden px-4 pt-4">
-      <div className="pointer-events-none absolute inset-x-[-30%] top-[-180px] -z-10 h-[380px] rounded-full bg-[radial-gradient(circle,oklch(0.88_0.14_78_/_0.42),transparent_65%)]" />
+    <div className="relative mx-auto flex h-screen max-w-2xl flex-col overflow-hidden px-4 pt-4">
+      <div className="pointer-events-none absolute inset-x-[-30%] top-[-180px] -z-10 h-[380px] rounded-full bg-[radial-gradient(circle,var(--color-sun),transparent_65%)] opacity-45" />
       <header className="flex items-center justify-between pb-2">
         <div className="flex items-center gap-2">
           <img src={logo} alt="" width={24} height={24} className="h-6 w-6" />
@@ -202,55 +207,47 @@ function CoachChat({
         </div>
       </header>
 
-      <div className="flex-1 space-y-5 py-4">
-        {messages.length === 0 && <EmptyState onPick={(p) => sendMessage({ text: p })} />}
-        {messages.map((m) => (
-          <MessageBubble key={m.id} message={m} savedIds={savedIds.current} />
-        ))}
-        {isLoading && (
-          <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground shadow-sm backdrop-blur">
-            <span className="relative inline-block h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-            </span>
-            Building your answer…
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
+      <Conversation className="-mx-4 flex-1">
+        <ConversationContent className="gap-5 px-4 pb-28 pt-4">
+          {messages.length === 0 && <EmptyState onPick={(p) => sendMessage({ text: p })} />}
+          {messages.map((m) => (
+            <MessageBubble key={m.id} message={m} savedIds={savedIds.current} />
+          ))}
+          {isLoading && (
+            <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground shadow-sm backdrop-blur">
+              <span className="relative inline-block h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+              </span>
+              <Shimmer>Finding fresh facts and visuals…</Shimmer>
+            </div>
+          )}
+        </ConversationContent>
+        <ConversationScrollButton className="bottom-28" />
+      </Conversation>
 
-      <form
-        onSubmit={handleSubmit}
-        className="sticky bottom-20 mb-2 mt-2 rounded-3xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur"
+      <PromptInput
+        onSubmit={({ text }) => handleSubmit(text)}
+        className="sticky bottom-20 mb-2 mt-2 [&_[data-slot=input-group]]:overflow-hidden [&_[data-slot=input-group]]:rounded-3xl [&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:bg-card/95 [&_[data-slot=input-group]]:shadow-xl [&_[data-slot=input-group]]:backdrop-blur"
       >
-        <textarea
+        <PromptInputTextarea
           ref={taRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmit();
-            }
-          }}
-          rows={1}
-          placeholder="Ask for a trip, live fact, currency, or image…"
-          className="block max-h-40 min-h-[44px] w-full resize-none rounded-2xl bg-transparent px-3 py-2.5 text-sm outline-none"
+          placeholder="Ask for photos, live news, currency, or a dream itinerary…"
+          className="min-h-[58px] px-4 py-4 text-[15px] leading-6"
         />
-        <div className="flex items-center justify-between px-2 pb-1">
+        <PromptInputFooter className="justify-between px-3 pb-2">
           <span className="text-[11px] text-muted-foreground">
-            Try: generate an image of Santorini
+            Try: show me photos of Kyoto in autumn
           </span>
-          <button
-            type="submit"
+          <PromptInputSubmit
+            status={status}
             disabled={!input.trim() || isLoading}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-sm transition disabled:opacity-40"
-            aria-label="Send"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-        </div>
-      </form>
+            className="rounded-full bg-accent text-accent-foreground shadow-sm hover:bg-accent/90"
+          />
+        </PromptInputFooter>
+      </PromptInput>
     </div>
   );
 }
@@ -268,8 +265,8 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
         <Wand2 className="h-6 w-6" />
       </div>
       <h2 className="mt-3 font-display text-xl">What should we see first?</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Ask for photos, generated scenes, live travel facts, currency, or a full itinerary.
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+        Ask for photo-rich recommendations, generated scenes, live travel facts, currency, or a full itinerary.
       </p>
       <div className="mt-4 grid gap-2">
         {seeds.map((s) => (
@@ -305,27 +302,13 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
 
   // Assistant — no background bubble
   return (
-    <div className="space-y-3">
+    <Message from="assistant" className="max-w-full space-y-4">
       {text && (
-        <div className="prose prose-sm max-w-none text-foreground prose-headings:mb-2 prose-headings:mt-3 prose-headings:font-display prose-headings:text-foreground prose-p:my-1.5 prose-p:leading-relaxed prose-strong:text-foreground prose-a:text-foreground prose-ul:my-2 prose-li:my-0.5 prose-img:my-3 prose-img:aspect-[4/3] prose-img:w-full prose-img:rounded-2xl prose-img:object-cover prose-img:shadow-md">
-          <ReactMarkdown
-            components={{
-              p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-              ul: ({ children }) => <ul className="space-y-1.5 pl-5">{children}</ul>,
-              li: ({ children }) => <li className="pl-1 leading-relaxed">{children}</li>,
-              img: ({ src, alt }) => (
-                <img
-                  src={typeof src === "string" ? src : ""}
-                  alt={alt ?? ""}
-                  loading="lazy"
-                  className="my-3 aspect-[4/3] w-full rounded-2xl object-cover shadow-md"
-                />
-              ),
-            }}
-          >
+        <MessageContent className="w-full text-[15px] leading-7">
+          <MessageResponse className="max-w-none space-y-4 [&_a]:font-semibold [&_a]:text-foreground [&_h1]:font-display [&_h1]:text-2xl [&_h2]:mt-6 [&_h2]:font-display [&_h2]:text-xl [&_h3]:mt-5 [&_h3]:font-display [&_h3]:text-lg [&_img]:my-4 [&_img]:aspect-[4/3] [&_img]:w-full [&_img]:rounded-3xl [&_img]:object-cover [&_img]:shadow-lg [&_li]:my-1.5 [&_p]:my-3 [&_p]:leading-7 [&_strong]:font-semibold [&_ul]:my-3 [&_ul]:space-y-2 [&_ul]:pl-5">
             {text}
-          </ReactMarkdown>
-        </div>
+          </MessageResponse>
+        </MessageContent>
       )}
       {message.parts.map((part, i) => {
         if (part.type === "tool-propose_itinerary") {
@@ -348,7 +331,7 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
         }
         return null;
       })}
-    </div>
+    </Message>
   );
 }
 
@@ -364,6 +347,10 @@ function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
 
   return (
     <figure className="overflow-hidden rounded-3xl border border-border bg-card shadow-lg">
+      <div className="flex items-center gap-2 border-b border-border bg-sand px-4 py-3 text-sm font-semibold text-foreground">
+        <Wand2 className="h-4 w-4 text-accent-foreground" />
+        Generated travel scene
+      </div>
       <img
         src={output.image_url}
         alt={output.caption ?? "Generated travel image"}
@@ -380,26 +367,46 @@ function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
 
 function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]> }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-3">
-      {photos.map((photo) => (
+    <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-lg">
+      <div className="flex items-center justify-between border-b border-border bg-sand px-4 py-3">
+        <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Camera className="h-4 w-4 text-accent-foreground" />
+          Place photos
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+          <Globe2 className="h-3 w-3" /> Live public sources
+        </span>
+      </div>
+      <div className="grid gap-2 p-2 sm:grid-cols-2">
+      {photos.map((photo, index) => (
         <a
           key={photo.url}
           href={photo.source_page ?? photo.url}
           target="_blank"
           rel="noreferrer"
-          className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+          className={
+            index === 0
+              ? "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:col-span-2"
+              : "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+          }
         >
           <img
             src={photo.url}
             alt={photo.title}
             loading="lazy"
-            className="aspect-[4/3] w-full object-cover transition group-hover:scale-105"
+            className={
+              index === 0
+                ? "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
+                : "aspect-[5/4] w-full object-cover transition duration-500 group-hover:scale-105"
+            }
           />
-          <p className="line-clamp-2 px-3 py-2 text-xs font-medium text-foreground">
-            {photo.title}
-          </p>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-3 pt-10">
+            <p className="line-clamp-2 text-xs font-semibold text-background">{photo.title}</p>
+            {photo.credit && <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>}
+          </div>
         </a>
       ))}
+      </div>
     </div>
   );
 }
