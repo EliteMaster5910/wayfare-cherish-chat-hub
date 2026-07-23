@@ -266,7 +266,8 @@ function EmptyState({ onPick }: { onPick: (p: string) => void }) {
       </div>
       <h2 className="mt-3 font-display text-xl">What should we see first?</h2>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
-        Ask for photo-rich recommendations, generated scenes, live travel facts, currency, or a full itinerary.
+        Ask for photo-rich recommendations, generated scenes, live travel facts, currency, or a full
+        itinerary.
       </p>
       <div className="mt-4 grid gap-2">
         {seeds.map((s) => (
@@ -403,9 +404,7 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-3 pt-10">
               <p className="line-clamp-2 text-xs font-semibold text-background">{photo.title}</p>
               {photo.credit && (
-                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">
-                  {photo.credit}
-                </p>
+                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>
               )}
             </div>
           </a>

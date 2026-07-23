@@ -310,7 +310,12 @@ async function imageSearch(
     const wiki = await wikipediaLookup(query);
     for (const w of wiki) {
       if (w.image) {
-        pushPhoto(photos, { title: w.title, url: w.image, source_page: w.url, credit: "Wikipedia" });
+        pushPhoto(photos, {
+          title: w.title,
+          url: w.image,
+          source_page: w.url,
+          credit: "Wikipedia",
+        });
       }
     }
   } catch {
