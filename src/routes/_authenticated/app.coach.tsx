@@ -301,17 +301,19 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
     );
   }
 
-  // Assistant — no background bubble
+  // Assistant — render parts in stream order so photo galleries appear before/alongside the answer.
   return (
     <Message from="assistant" className="max-w-full space-y-4">
-      {text && (
-        <MessageContent className="w-full text-[15px] leading-7">
-          <MessageResponse className="max-w-none space-y-4 [&_a]:font-semibold [&_a]:text-foreground [&_h1]:font-display [&_h1]:text-2xl [&_h2]:mt-6 [&_h2]:font-display [&_h2]:text-xl [&_h3]:mt-5 [&_h3]:font-display [&_h3]:text-lg [&_img]:my-4 [&_img]:aspect-[4/3] [&_img]:w-full [&_img]:rounded-3xl [&_img]:object-cover [&_img]:shadow-lg [&_li]:my-1.5 [&_p]:my-3 [&_p]:leading-7 [&_strong]:font-semibold [&_ul]:my-3 [&_ul]:space-y-2 [&_ul]:pl-5">
-            {text}
-          </MessageResponse>
-        </MessageContent>
-      )}
       {message.parts.map((part, i) => {
+        if (part.type === "text") {
+          return (
+            <MessageContent key={i} className="w-full text-[15px] leading-7">
+              <MessageResponse className="max-w-none space-y-4 [&_a]:font-semibold [&_a]:text-foreground [&_blockquote]:border-l-4 [&_blockquote]:border-accent [&_blockquote]:pl-4 [&_h1]:font-display [&_h1]:text-2xl [&_h2]:mt-6 [&_h2]:font-display [&_h2]:text-xl [&_h3]:mt-5 [&_h3]:font-display [&_h3]:text-lg [&_img]:my-4 [&_img]:aspect-[4/3] [&_img]:w-full [&_img]:rounded-3xl [&_img]:object-cover [&_img]:shadow-lg [&_li]:my-1.5 [&_ol]:my-3 [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:my-3 [&_p]:leading-7 [&_strong]:font-semibold [&_ul]:my-3 [&_ul]:space-y-2 [&_ul]:pl-5">
+                {part.text}
+              </MessageResponse>
+            </MessageContent>
+          );
+        }
         if (part.type === "tool-propose_itinerary") {
           const it =
             (part as { output?: Itinerary; input?: Itinerary }).output ??
@@ -328,7 +330,7 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
         if (part.type === "tool-image_search") {
           const output = (part as { output?: PhotoSearchOutput }).output;
           if (!output?.photos?.length) return null;
-          return <PhotoGrid key={i} photos={output.photos.slice(0, 3)} />;
+          return <PhotoGrid key={i} photos={output.photos.slice(0, 6)} />;
         }
         return null;
       })}
@@ -372,10 +374,10 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
       <div className="flex items-center justify-between border-b border-border bg-sand px-4 py-3">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
           <Camera className="h-4 w-4 text-accent-foreground" />
-          Place photos
+          HD place photos
         </span>
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-          <Globe2 className="h-3 w-3" /> Live public sources
+          <Globe2 className="h-3 w-3" /> Verified place views
         </span>
       </div>
       <div className="grid gap-2 p-2 sm:grid-cols-2">

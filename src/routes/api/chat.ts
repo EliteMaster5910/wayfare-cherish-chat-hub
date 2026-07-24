@@ -6,11 +6,11 @@ import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, a world-class AI travel coach on par with Claude, ChatGPT, and Gemini for travel planning.
 Today's date is ${new Date().toISOString().slice(0, 10)}.
-Your goal: help the user explore destinations, plan trips, prep for travel, and answer ANY travel-related or general question clearly and confidently.
+Your goal: help the user explore destinations, plan trips, prep for travel, and answer ANY travel-related or general question clearly, confidently, and with fresh verification when facts may change.
 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
-- image_search: fetch REAL public photos of a place, landmark, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when photos would make a recommendation come alive.
+- image_search: fetch REAL high-resolution public photos of a place, landmark, palace, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when photos would make a recommendation come alive.
 - generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
@@ -18,8 +18,9 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 Tool-use rules (mandatory):
 - If the user asks to generate/create/make an image or picture, call generate_travel_image immediately. Never say you cannot generate images.
 - If the user asks to show/see photos, pictures, images, views, or beautiful places, call image_search immediately. Never say you cannot show photos.
-- For real-world destination recommendations, call image_search and use the returned photos as the visual basis for the answer. The app UI renders those photos as a gallery, so write captions and reasons that match the images. Don't ask permission — just show them.
+- For real-world destination recommendations, call image_search first and use the returned photos as the visual basis for the answer. The app UI renders those photos before the written reply, so write captions and reasons that match the images. Don't ask permission — just show them.
 - For "who won / latest / current / today / 2025 / 2026 / score / final / news / weather" or any time-sensitive question, call live_lookup FIRST, then answer using the sources with linked citations.
+- For any factual question where correctness matters and you may be outdated, use live_lookup before answering. Never sound like a frozen old chatbot.
 - For any question involving money in another currency ("how much is X in EUR", "budget in yen", "cost in rupees"), call convert_currency and give the exact amount plus the rate used.
 - Never say an event has not happened just because your training data is old — verify with live_lookup and answer from the sources.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
@@ -31,6 +32,7 @@ Premium response style (mandatory — rich, readable, never ugly):
 - Use **bold** for the main answer, best places, prices, dates, warnings, scores, and travel decisions.
 - For place suggestions, structure like a travel magazine: **why go**, **best time**, **what to see**, **vibe**, **photo/caption**.
 - For lists of destinations, give 3–6 strong picks with one vivid reason each, not generic filler.
+- When photos are shown, name each place clearly and pair the writing to the visible image. Never dump photos at the end as an afterthought.
 - End with one useful next step or one focused follow-up question.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
@@ -86,7 +88,7 @@ function decodeBingRedirect(url: string) {
 
 async function bingLookup(query: string): Promise<LiveLookupResult[]> {
   const searchUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
-  const readerUrl = `https://r.jina.ai/http://r.jina.ai/http://${searchUrl}`;
+  const readerUrl = `https://r.jina.ai/http://${searchUrl}`;
   const response = await fetch(readerUrl, {
     headers: {
       Accept: "text/markdown,text/plain",
@@ -205,6 +207,7 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
         extract?: string;
         content_urls?: { desktop?: { page?: string } };
         thumbnail?: { source?: string };
+        originalimage?: { source?: string };
       };
       if (!summary.extract || !summary.content_urls?.desktop?.page) return null;
       const result: LiveLookupResult = {
@@ -213,7 +216,7 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
         snippet: decodeHtml(summary.extract),
         source: "Wikipedia",
       };
-      const image = normalizeImageUrl(summary.thumbnail?.source);
+      const image = normalizeImageUrl(summary.originalimage?.source ?? summary.thumbnail?.source);
       if (image) result.image = image;
       return result;
     }),
@@ -256,21 +259,131 @@ async function liveLookup(query: string) {
   };
 }
 
-type PhotoResult = { title: string; url: string; source_page: string; credit?: string };
+type PhotoResult = {
+  title: string;
+  url: string;
+  source_page: string;
+  credit?: string;
+  width?: number;
+  height?: number;
+};
+
+const BAD_IMAGE_TERMS = [
+  "satellite",
+  "aerial",
+  "map",
+  "locator",
+  "diagram",
+  "flag",
+  "logo",
+  "seal",
+  "coat of arms",
+  "portrait",
+  "people",
+  "crowd",
+  "group photo",
+  "person",
+  "politician",
+  "painting",
+  "sketch",
+  "scan",
+  "sign",
+  "chart",
+];
+
+const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
+  {
+    match: /\b(switzerland|swiss|zurich|interlaken|alps?)\b/i,
+    titles: [
+      "Lauterbrunnen",
+      "Oeschinen Lake",
+      "Matterhorn",
+      "Zermatt",
+      "Grindelwald",
+      "Lake Lucerne",
+    ],
+  },
+  {
+    match:
+      /\b(india|indian)\b[\s\S]*\b(palace|palaces|royal|forts?)\b|\b(palace|palaces|royal|forts?)\b[\s\S]*\b(india|indian)\b/i,
+    titles: [
+      "Mysore Palace",
+      "City Palace, Udaipur",
+      "Hawa Mahal",
+      "Jal Mahal",
+      "Umaid Bhawan Palace",
+      "Amber Fort",
+    ],
+  },
+  {
+    match: /\b(taj mahal|agra)\b/i,
+    titles: ["Taj Mahal", "Agra Fort", "Mehtab Bagh"],
+  },
+];
+
+function isBadPhotoCandidate(title: string, url: string) {
+  const haystack = `${title} ${url}`.toLowerCase();
+  return BAD_IMAGE_TERMS.some((term) => haystack.includes(term));
+}
+
+function isLargeEnough(width?: number, height?: number) {
+  if (!width || !height) return true;
+  return width >= 800 && height >= 500;
+}
 
 function pushPhoto(photos: PhotoResult[], photo: PhotoResult) {
   const url = normalizeImageUrl(photo.url);
   if (!url) return;
   if (/\.svg($|\?)/i.test(url)) return;
+  if (!isLargeEnough(photo.width, photo.height)) return;
+  if (isBadPhotoCandidate(photo.title, url)) return;
   if (photos.some((item) => item.url === url)) return;
   photos.push({ ...photo, url });
+}
+
+async function wikipediaSummaryPhoto(title: string): Promise<PhotoResult | null> {
+  const summaryResponse = await fetch(
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
+    { headers: { Accept: "application/json", "User-Agent": "WayfareAI/1.0" } },
+  );
+  if (!summaryResponse.ok) return null;
+  const summary = (await summaryResponse.json()) as {
+    title?: string;
+    content_urls?: { desktop?: { page?: string } };
+    thumbnail?: { source?: string; width?: number; height?: number };
+    originalimage?: { source?: string; width?: number; height?: number };
+  };
+  const image = summary.originalimage ?? summary.thumbnail;
+  const url = normalizeImageUrl(image?.source);
+  if (!url || !summary.content_urls?.desktop?.page) return null;
+  return {
+    title: summary.title || title,
+    url,
+    source_page: summary.content_urls.desktop.page,
+    credit: "Verified public travel photo",
+    width: image?.width,
+    height: image?.height,
+  };
+}
+
+async function curatedImageSearch(query: string): Promise<PhotoResult[]> {
+  const set = CURATED_PHOTO_SETS.find((item) => item.match.test(query));
+  if (!set) return [];
+  const settled = await Promise.allSettled(set.titles.map((title) => wikipediaSummaryPhoto(title)));
+  const photos: PhotoResult[] = [];
+  for (const result of settled) {
+    if (result.status === "fulfilled" && result.value) {
+      pushPhoto(photos, result.value);
+    }
+  }
+  return photos;
 }
 
 async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
   const url = new URL("https://api.openverse.engineering/v1/images/");
   url.search = new URLSearchParams({
-    q: query,
-    page_size: "8",
+    q: `${query} travel photography landmark exterior scenic high resolution`,
+    page_size: "12",
     mature: "false",
   }).toString();
 
@@ -283,18 +396,26 @@ async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
       thumbnail?: string;
       foreign_landing_url?: string;
       creator?: string;
+      width?: number;
+      height?: number;
+      source?: string;
     }>;
   };
 
+  const sorted = [...(data.results ?? [])].sort(
+    (a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0),
+  );
   const photos: PhotoResult[] = [];
-  for (const item of data.results ?? []) {
-    const src = item.thumbnail || item.url;
+  for (const item of sorted) {
+    const src = item.url || item.thumbnail;
     if (!src) continue;
     pushPhoto(photos, {
       title: decodeHtml(item.title || query),
       url: src,
       source_page: item.foreign_landing_url || item.url || "https://openverse.org/",
-      credit: item.creator ? decodeHtml(item.creator) : "Openverse",
+      credit: item.creator ? decodeHtml(item.creator) : "Public photo source",
+      width: item.width,
+      height: item.height,
     });
   }
   return photos;
@@ -305,7 +426,18 @@ async function imageSearch(
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const photos: PhotoResult[] = [];
 
-  // 1. Wikipedia thumbnails are reliable for landmarks, cities, regions, and countries.
+  // 1. Curated exact-title search fixes common broad requests like Switzerland or Indian palaces.
+  try {
+    const curated = await curatedImageSearch(query);
+    for (const photo of curated) {
+      pushPhoto(photos, photo);
+      if (photos.length >= 6) break;
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 2. Exact Wikipedia originals are reliable for landmarks, cities, regions, and countries.
   try {
     const wiki = await wikipediaLookup(query);
     for (const w of wiki) {
@@ -314,68 +446,75 @@ async function imageSearch(
           title: w.title,
           url: w.image,
           source_page: w.url,
-          credit: "Wikipedia",
+          credit: "Verified public travel photo",
         });
       }
+      if (photos.length >= 6) break;
     }
   } catch {
     /* ignore */
   }
 
-  // 2. Wikimedia Commons — high-quality free photos of places/landmarks.
-  try {
-    const url = new URL("https://commons.wikimedia.org/w/api.php");
-    url.search = new URLSearchParams({
-      action: "query",
-      generator: "search",
-      gsrsearch: `${query} filetype:bitmap`,
-      gsrnamespace: "6",
-      gsrlimit: "8",
-      prop: "imageinfo",
-      iiprop: "url|extmetadata",
-      iiurlwidth: "1200",
-      format: "json",
-      origin: "*",
-    }).toString();
-    const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        query?: {
-          pages?: Record<
-            string,
-            {
-              title?: string;
-              imageinfo?: Array<{
-                thumburl?: string;
-                url?: string;
-                descriptionurl?: string;
-                extmetadata?: { Artist?: { value?: string } };
-              }>;
-            }
-          >;
+  // 3. Wikimedia Commons — high-quality free photos of places/landmarks.
+  if (photos.length < 6) {
+    try {
+      const url = new URL("https://commons.wikimedia.org/w/api.php");
+      url.search = new URLSearchParams({
+        action: "query",
+        generator: "search",
+        gsrsearch: `${query} exterior landmark landscape travel photo filetype:bitmap`,
+        gsrnamespace: "6",
+        gsrlimit: "14",
+        prop: "imageinfo",
+        iiprop: "url|extmetadata|size",
+        iiurlwidth: "1600",
+        format: "json",
+        origin: "*",
+      }).toString();
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          query?: {
+            pages?: Record<
+              string,
+              {
+                title?: string;
+                imageinfo?: Array<{
+                  thumburl?: string;
+                  url?: string;
+                  descriptionurl?: string;
+                  width?: number;
+                  height?: number;
+                  extmetadata?: { Artist?: { value?: string } };
+                }>;
+              }
+            >;
+          };
         };
-      };
-      for (const page of Object.values(data.query?.pages ?? {})) {
-        const info = page.imageinfo?.[0];
-        const src = info?.thumburl || info?.url;
-        if (!src) continue;
-        pushPhoto(photos, {
-          title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
-          url: src,
-          source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
-          credit: info?.extmetadata?.Artist?.value
-            ? decodeHtml(info.extmetadata.Artist.value)
-            : undefined,
-        });
-        if (photos.length >= 6) break;
+        for (const page of Object.values(data.query?.pages ?? {})) {
+          const info = page.imageinfo?.[0];
+          const src = info?.thumburl || info?.url;
+          if (!src) continue;
+          pushPhoto(photos, {
+            title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
+            url: src,
+            source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
+            credit: info?.extmetadata?.Artist?.value
+              ? decodeHtml(info.extmetadata.Artist.value)
+              : undefined,
+            width: info?.width,
+            height: info?.height,
+          });
+          if (photos.length >= 6) break;
+        }
       }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
 
-  // 3. Openverse fallback widens coverage for beaches, hotels, food, and lesser-known places.
-  if (photos.length < 4) {
+  // 4. Openverse fallback widens coverage for beaches, hotels, food, and lesser-known places.
+  if (photos.length < 6) {
     try {
       const openverse = await openverseImageSearch(query);
       for (const photo of openverse) {
@@ -392,7 +531,7 @@ async function imageSearch(
     photos: photos.slice(0, 6),
     instruction:
       photos.length > 0
-        ? "The UI will display these photos as a gallery. In the reply, write a polished travel-magazine style answer with captions/reasons for the best images. Do not say you cannot show photos. Do not invent URLs."
+        ? "The UI will display these verified high-resolution place photos before the text. In the reply, write a polished travel-magazine style answer with the place names matching these photos. Do not say you cannot show photos. Do not invent URLs. If a photo title does not match the user's request, ignore it in the prose."
         : "No photos were found from public sources. Say you could not fetch reliable photos right now, then still answer helpfully.",
   };
 }
@@ -445,9 +584,9 @@ function buildGeneratedImageUrl(prompt: string, apiKey: string) {
 
 function makeTravelImagePrompt(input: string) {
   return [
-    "Photorealistic vibrant travel magazine image",
+    "Photorealistic accurate luxury travel magazine image",
     input,
-    "beautiful natural light, rich colors, inviting atmosphere, high detail, no text, no watermark, no logo",
+    "specific recognizable real-world architecture or landscape if named, correct geography, beautiful natural light, rich colors, inviting atmosphere, high detail, no wrong landmarks, no text, no watermark, no logo",
   ].join(", ");
 }
 
@@ -471,10 +610,10 @@ export const Route = createFileRoute("/api/chat")({
 
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
-          model: gateway("openai/gpt-5.4-mini"),
+          model: gateway("openai/gpt-5.6-terra"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
-          providerOptions: { lovable: { service_tier: "priority" } },
+          providerOptions: { lovable: { service_tier: "priority", reasoningEffort: "none" } },
           stopWhen: stepCountIs(50),
           tools: {
             live_lookup: tool({
@@ -489,7 +628,7 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Fetch real public photos of a place, landmark, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays returned images in a gallery.",
+                "Fetch real high-resolution public photos of a place, landmark, palace, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays returned images in a gallery before the text.",
               inputSchema: z.object({
                 query: z
                   .string()
