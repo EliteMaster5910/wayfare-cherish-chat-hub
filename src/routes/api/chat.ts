@@ -88,7 +88,7 @@ function decodeBingRedirect(url: string) {
 
 async function bingLookup(query: string): Promise<LiveLookupResult[]> {
   const searchUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
-  const readerUrl = `https://r.jina.ai/http://r.jina.ai/http://${searchUrl}`;
+  const readerUrl = `https://r.jina.ai/http://${searchUrl}`;
   const response = await fetch(readerUrl, {
     headers: {
       Accept: "text/markdown,text/plain",
