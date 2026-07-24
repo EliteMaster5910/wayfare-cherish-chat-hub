@@ -63,9 +63,11 @@ export const Route = createFileRoute("/api/travel-image")({
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              model: "google/gemini-3.1-flash-image",
-              messages: [{ role: "user", content: prompt }],
-              modalities: ["image", "text"],
+              model: "openai/gpt-image-2",
+              prompt,
+              size: "1024x1024",
+              quality: "medium",
+              n: 1,
             }),
           });
 
