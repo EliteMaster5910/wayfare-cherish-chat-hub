@@ -294,11 +294,26 @@ const BAD_IMAGE_TERMS = [
 const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
   {
     match: /\b(switzerland|swiss|zurich|interlaken|alps?)\b/i,
-    titles: ["Lauterbrunnen", "Oeschinen Lake", "Matterhorn", "Zermatt", "Grindelwald", "Lake Lucerne"],
+    titles: [
+      "Lauterbrunnen",
+      "Oeschinen Lake",
+      "Matterhorn",
+      "Zermatt",
+      "Grindelwald",
+      "Lake Lucerne",
+    ],
   },
   {
-    match: /\b(india|indian)\b[\s\S]*\b(palace|palaces|royal|forts?)\b|\b(palace|palaces|royal|forts?)\b[\s\S]*\b(india|indian)\b/i,
-    titles: ["Mysore Palace", "City Palace, Udaipur", "Hawa Mahal", "Jal Mahal", "Umaid Bhawan Palace", "Amber Fort"],
+    match:
+      /\b(india|indian)\b[\s\S]*\b(palace|palaces|royal|forts?)\b|\b(palace|palaces|royal|forts?)\b[\s\S]*\b(india|indian)\b/i,
+    titles: [
+      "Mysore Palace",
+      "City Palace, Udaipur",
+      "Hawa Mahal",
+      "Jal Mahal",
+      "Umaid Bhawan Palace",
+      "Amber Fort",
+    ],
   },
   {
     match: /\b(taj mahal|agra)\b/i,
@@ -441,59 +456,61 @@ async function imageSearch(
   }
 
   // 3. Wikimedia Commons — high-quality free photos of places/landmarks.
-  if (photos.length < 6) try {
-    const url = new URL("https://commons.wikimedia.org/w/api.php");
-    url.search = new URLSearchParams({
-      action: "query",
-      generator: "search",
-      gsrsearch: `${query} exterior landmark landscape travel photo filetype:bitmap`,
-      gsrnamespace: "6",
-      gsrlimit: "14",
-      prop: "imageinfo",
-      iiprop: "url|extmetadata|size",
-      iiurlwidth: "1600",
-      format: "json",
-      origin: "*",
-    }).toString();
-    const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        query?: {
-          pages?: Record<
-            string,
-            {
-              title?: string;
-              imageinfo?: Array<{
-                thumburl?: string;
-                url?: string;
-                descriptionurl?: string;
-                width?: number;
-                height?: number;
-                extmetadata?: { Artist?: { value?: string } };
-              }>;
-            }
-          >;
+  if (photos.length < 6) {
+    try {
+      const url = new URL("https://commons.wikimedia.org/w/api.php");
+      url.search = new URLSearchParams({
+        action: "query",
+        generator: "search",
+        gsrsearch: `${query} exterior landmark landscape travel photo filetype:bitmap`,
+        gsrnamespace: "6",
+        gsrlimit: "14",
+        prop: "imageinfo",
+        iiprop: "url|extmetadata|size",
+        iiurlwidth: "1600",
+        format: "json",
+        origin: "*",
+      }).toString();
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          query?: {
+            pages?: Record<
+              string,
+              {
+                title?: string;
+                imageinfo?: Array<{
+                  thumburl?: string;
+                  url?: string;
+                  descriptionurl?: string;
+                  width?: number;
+                  height?: number;
+                  extmetadata?: { Artist?: { value?: string } };
+                }>;
+              }
+            >;
+          };
         };
-      };
-      for (const page of Object.values(data.query?.pages ?? {})) {
-        const info = page.imageinfo?.[0];
-        const src = info?.thumburl || info?.url;
-        if (!src) continue;
-        pushPhoto(photos, {
-          title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
-          url: src,
-          source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
-          credit: info?.extmetadata?.Artist?.value
-            ? decodeHtml(info.extmetadata.Artist.value)
-            : undefined,
-          width: info?.width,
-          height: info?.height,
-        });
-        if (photos.length >= 6) break;
+        for (const page of Object.values(data.query?.pages ?? {})) {
+          const info = page.imageinfo?.[0];
+          const src = info?.thumburl || info?.url;
+          if (!src) continue;
+          pushPhoto(photos, {
+            title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
+            url: src,
+            source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
+            credit: info?.extmetadata?.Artist?.value
+              ? decodeHtml(info.extmetadata.Artist.value)
+              : undefined,
+            width: info?.width,
+            height: info?.height,
+          });
+          if (photos.length >= 6) break;
+        }
       }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
 
   // 4. Openverse fallback widens coverage for beaches, hotels, food, and lesser-known places.
