@@ -587,7 +587,7 @@ export const Route = createFileRoute("/api/chat")({
                     "What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'.",
                   ),
               }),
-              execute: async ({ query }) => imageSearch(query),
+              execute: async ({ query }) => imageSearch(query, key),
             }),
             generate_travel_image: tool({
               description:
