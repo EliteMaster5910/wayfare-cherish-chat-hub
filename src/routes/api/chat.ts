@@ -10,13 +10,13 @@ Your goal: help the user explore destinations, plan trips, prep for travel, and 
 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
-- image_search: fetch REAL high-resolution public photos of a place, landmark, palace, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when photos would make a recommendation come alive.
+- image_search: show ONE large HD in-chat image of a place, landmark, palace, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when a single strong image would make a recommendation come alive.
 - generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- Whenever the user mentions ANY destination, landmark, hotel, dish, or asks to see/show/visualize a place, IMMEDIATELY call image_search. The gallery renders HD photos before your text. Never say you cannot show images.
+- Whenever the user mentions ANY destination, landmark, hotel, dish, or asks to see/show/visualize a place, IMMEDIATELY call image_search. The app renders ONE large HD image inside the chat before your text. Never say you cannot show images.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
 - For ANY question about news, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For money in another currency, call convert_currency and quote the rate.
@@ -30,7 +30,7 @@ Premium response style (mandatory — rich, readable, never ugly):
 - Use **bold** for the main answer, best places, prices, dates, warnings, scores, and travel decisions.
 - For place suggestions, structure like a travel magazine: **why go**, **best time**, **what to see**, **vibe**, **photo/caption**.
 - For lists of destinations, give 3–6 strong picks with one vivid reason each, not generic filler.
-- When photos are shown, name each place clearly and pair the writing to the visible image. Never dump photos at the end as an afterthought.
+- When an image is shown, name the visible place clearly and pair the writing to that exact image. Never dump images at the end as an afterthought.
 - End with one useful next step or one focused follow-up question.
 - Ask one focused follow-up at a time when info is missing (dates, budget, vibe, pace).
 - Ground suggestions in the user's stored preferences when relevant.
@@ -260,7 +260,7 @@ async function liveLookup(query: string) {
 type PhotoResult = {
   title: string;
   url: string;
-  source_page: string;
+  source_page?: string;
   credit?: string;
   width?: number;
   height?: number;
@@ -291,6 +291,10 @@ const BAD_IMAGE_TERMS = [
 
 const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
   {
+    match: /\b(statue\s+of\s+liberty|liberty\s+statue|liberty\s+island)\b/i,
+    titles: ["Statue of Liberty"],
+  },
+  {
     match: /\b(switzerland|swiss|zurich|interlaken|alps?)\b/i,
     titles: [
       "Lauterbrunnen",
@@ -318,6 +322,18 @@ const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
     titles: ["Taj Mahal", "Agra Fort", "Mehtab Bagh"],
   },
 ];
+
+function cleanImageQuery(query: string) {
+  const normalized = decodeHtml(query)
+    .replace(/\b(image|images|img|photo|photos|picture|pictures|pic|show|see|give|display|of)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const haystack = `${query} ${normalized}`.toLowerCase();
+  if (/statue\s+of\s+(liberty|l|li|lib|libe)|liberty\s+statue|liberty\s+island/.test(haystack)) {
+    return "Statue of Liberty on Liberty Island, New York Harbor";
+  }
+  return normalized || query.trim();
+}
 
 function isBadPhotoCandidate(title: string, url: string) {
   const haystack = `${title} ${url}`.toLowerCase();
@@ -423,64 +439,26 @@ async function imageSearch(
   query: string,
   apiKey: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
+  const cleanedQuery = cleanImageQuery(query);
   const photos: PhotoResult[] = [];
 
-  try {
-    const curated = await curatedImageSearch(query);
-    for (const photo of curated) {
-      pushPhoto(photos, photo);
-      if (photos.length >= 3) break;
-    }
-  } catch {
-    /* ignore */
-  }
-
-  if (photos.length < 3) {
-    try {
-      const wiki = await wikipediaLookup(query);
-      for (const w of wiki) {
-        if (w.image) {
-          pushPhoto(photos, {
-            title: w.title,
-            url: w.image,
-            source_page: w.url,
-            credit: "Verified public travel photo",
-          });
-        }
-        if (photos.length >= 3) break;
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-
-  // Always add AI-generated HD photos so the user sees vivid, on-topic HD imagery
-  // of the requested place — free real-photo APIs without keys are unreliable/low quality.
-  const generatedVariants = [
-    `${query}, iconic postcard view, wide-angle, golden hour`,
-    `${query}, cinematic travel photography, dramatic natural light`,
-    `${query}, aerial vista, ultra detailed, vibrant colors`,
-    `${query}, close-up architectural detail, magazine editorial`,
-  ];
-  const needed = Math.max(0, 6 - photos.length);
-  for (let i = 0; i < Math.min(needed, generatedVariants.length); i++) {
-    const prompt = makeTravelImagePrompt(generatedVariants[i]);
-    photos.push({
-      title: `${query} — HD view ${i + 1}`,
-      url: buildGeneratedImageUrl(prompt, apiKey),
-      source_page: "https://wayfare.ai/generated",
-      credit: "AI-generated HD travel image",
-      width: 1024,
-      height: 1024,
-    });
-  }
+  const prompt = makeTravelImagePrompt(
+    `${cleanedQuery}, one single accurate hero image, iconic front-facing travel view, no people as the subject, no portrait, no unrelated person, no collage`,
+  );
+  pushPhoto(photos, {
+    title: cleanedQuery,
+    url: buildGeneratedImageUrl(prompt, apiKey),
+    credit: "HD in-chat image",
+    width: 1024,
+    height: 1024,
+  });
 
   return {
-    query,
-    photos: photos.slice(0, 6),
+    query: cleanedQuery,
+    photos: photos.slice(0, 1),
     instruction:
       photos.length > 0
-        ? "The UI displays these HD photos before the text. Write a travel-magazine style answer whose place names match the photos. Never say you cannot show photos."
+        ? "The UI displays one large HD in-chat image before the text. Write a travel-magazine style answer about exactly this visible place. Do not mention external image sources, links, or Wikipedia. Never say you cannot show photos."
         : "No photos available right now. Answer helpfully in text.",
   };
 }
@@ -535,7 +513,7 @@ function makeTravelImagePrompt(input: string) {
   return [
     "Photorealistic accurate luxury travel magazine image",
     input,
-    "specific recognizable real-world architecture or landscape if named, correct geography, beautiful natural light, rich colors, inviting atmosphere, high detail, no wrong landmarks, no text, no watermark, no logo",
+    "specific recognizable real-world architecture or landscape if named, correct geography, beautiful natural light, rich colors, inviting atmosphere, high detail, no wrong landmarks, no unrelated people, no portrait, no selfie, no text, no watermark, no logo",
   ].join(", ");
 }
 
@@ -577,7 +555,7 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Fetch real high-resolution public photos of a place, landmark, palace, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays returned images in a gallery before the text.",
+                "Show one large HD in-chat image of a place, landmark, palace, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays the returned image before the text without opening external sources.",
               inputSchema: z.object({
                 query: z
                   .string()
