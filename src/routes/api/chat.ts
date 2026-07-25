@@ -445,7 +445,7 @@ async function imageSearch(
   const prompt = makeTravelImagePrompt(
     `${cleanedQuery}, one single accurate hero image, iconic front-facing travel view, no people as the subject, no portrait, no unrelated person, no collage`,
   );
-  pushPhoto(photos, {
+  photos.push({
     title: cleanedQuery,
     url: buildGeneratedImageUrl(prompt, apiKey),
     credit: "HD in-chat image",
