@@ -16,13 +16,11 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- If the user asks to generate/create/make an image or picture, call generate_travel_image immediately. Never say you cannot generate images.
-- If the user asks to show/see photos, pictures, images, views, or beautiful places, call image_search immediately. Never say you cannot show photos.
-- For real-world destination recommendations, call image_search first and use the returned photos as the visual basis for the answer. The app UI renders those photos before the written reply, so write captions and reasons that match the images. Don't ask permission — just show them.
-- For "who won / latest / current / today / 2025 / 2026 / score / final / news / weather" or any time-sensitive question, call live_lookup FIRST, then answer using the sources with linked citations.
-- For any factual question where correctness matters and you may be outdated, use live_lookup before answering. Never sound like a frozen old chatbot.
-- For any question involving money in another currency ("how much is X in EUR", "budget in yen", "cost in rupees"), call convert_currency and give the exact amount plus the rate used.
-- Never say an event has not happened just because your training data is old — verify with live_lookup and answer from the sources.
+- Whenever the user mentions ANY destination, landmark, hotel, dish, or asks to see/show/visualize a place, IMMEDIATELY call image_search. The gallery renders HD photos before your text. Never say you cannot show images.
+- If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
+- For ANY question about news, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
+- For money in another currency, call convert_currency and quote the rate.
+- Never claim an event has not happened just because your training data is old — always verify with live_lookup.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
 
 Premium response style (mandatory — rich, readable, never ugly):
@@ -423,107 +421,58 @@ async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
 
 async function imageSearch(
   query: string,
+  apiKey: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const photos: PhotoResult[] = [];
 
-  // 1. Curated exact-title search fixes common broad requests like Switzerland or Indian palaces.
   try {
     const curated = await curatedImageSearch(query);
     for (const photo of curated) {
       pushPhoto(photos, photo);
-      if (photos.length >= 6) break;
+      if (photos.length >= 3) break;
     }
   } catch {
     /* ignore */
   }
 
-  // 2. Exact Wikipedia originals are reliable for landmarks, cities, regions, and countries.
-  try {
-    const wiki = await wikipediaLookup(query);
-    for (const w of wiki) {
-      if (w.image) {
-        pushPhoto(photos, {
-          title: w.title,
-          url: w.image,
-          source_page: w.url,
-          credit: "Verified public travel photo",
-        });
-      }
-      if (photos.length >= 6) break;
-    }
-  } catch {
-    /* ignore */
-  }
-
-  // 3. Wikimedia Commons — high-quality free photos of places/landmarks.
-  if (photos.length < 6) {
+  if (photos.length < 3) {
     try {
-      const url = new URL("https://commons.wikimedia.org/w/api.php");
-      url.search = new URLSearchParams({
-        action: "query",
-        generator: "search",
-        gsrsearch: `${query} exterior landmark landscape travel photo filetype:bitmap`,
-        gsrnamespace: "6",
-        gsrlimit: "14",
-        prop: "imageinfo",
-        iiprop: "url|extmetadata|size",
-        iiurlwidth: "1600",
-        format: "json",
-        origin: "*",
-      }).toString();
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          query?: {
-            pages?: Record<
-              string,
-              {
-                title?: string;
-                imageinfo?: Array<{
-                  thumburl?: string;
-                  url?: string;
-                  descriptionurl?: string;
-                  width?: number;
-                  height?: number;
-                  extmetadata?: { Artist?: { value?: string } };
-                }>;
-              }
-            >;
-          };
-        };
-        for (const page of Object.values(data.query?.pages ?? {})) {
-          const info = page.imageinfo?.[0];
-          const src = info?.thumburl || info?.url;
-          if (!src) continue;
+      const wiki = await wikipediaLookup(query);
+      for (const w of wiki) {
+        if (w.image) {
           pushPhoto(photos, {
-            title: decodeHtml((page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "")),
-            url: src,
-            source_page: info?.descriptionurl ?? "https://commons.wikimedia.org/",
-            credit: info?.extmetadata?.Artist?.value
-              ? decodeHtml(info.extmetadata.Artist.value)
-              : undefined,
-            width: info?.width,
-            height: info?.height,
+            title: w.title,
+            url: w.image,
+            source_page: w.url,
+            credit: "Verified public travel photo",
           });
-          if (photos.length >= 6) break;
         }
+        if (photos.length >= 3) break;
       }
     } catch {
       /* ignore */
     }
   }
 
-  // 4. Openverse fallback widens coverage for beaches, hotels, food, and lesser-known places.
-  if (photos.length < 6) {
-    try {
-      const openverse = await openverseImageSearch(query);
-      for (const photo of openverse) {
-        pushPhoto(photos, photo);
-        if (photos.length >= 6) break;
-      }
-    } catch {
-      /* ignore */
-    }
+  // Always add AI-generated HD photos so the user sees vivid, on-topic HD imagery
+  // of the requested place — free real-photo APIs without keys are unreliable/low quality.
+  const generatedVariants = [
+    `${query}, iconic postcard view, wide-angle, golden hour`,
+    `${query}, cinematic travel photography, dramatic natural light`,
+    `${query}, aerial vista, ultra detailed, vibrant colors`,
+    `${query}, close-up architectural detail, magazine editorial`,
+  ];
+  const needed = Math.max(0, 6 - photos.length);
+  for (let i = 0; i < Math.min(needed, generatedVariants.length); i++) {
+    const prompt = makeTravelImagePrompt(generatedVariants[i]);
+    photos.push({
+      title: `${query} — HD view ${i + 1}`,
+      url: buildGeneratedImageUrl(prompt, apiKey),
+      source_page: "https://wayfare.ai/generated",
+      credit: "AI-generated HD travel image",
+      width: 1024,
+      height: 1024,
+    });
   }
 
   return {
@@ -531,8 +480,8 @@ async function imageSearch(
     photos: photos.slice(0, 6),
     instruction:
       photos.length > 0
-        ? "The UI will display these verified high-resolution place photos before the text. In the reply, write a polished travel-magazine style answer with the place names matching these photos. Do not say you cannot show photos. Do not invent URLs. If a photo title does not match the user's request, ignore it in the prose."
-        : "No photos were found from public sources. Say you could not fetch reliable photos right now, then still answer helpfully.",
+        ? "The UI displays these HD photos before the text. Write a travel-magazine style answer whose place names match the photos. Never say you cannot show photos."
+        : "No photos available right now. Answer helpfully in text.",
   };
 }
 
@@ -636,7 +585,7 @@ export const Route = createFileRoute("/api/chat")({
                     "What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'.",
                   ),
               }),
-              execute: async ({ query }) => imageSearch(query),
+              execute: async ({ query }) => imageSearch(query, key),
             }),
             generate_travel_image: tool({
               description:
