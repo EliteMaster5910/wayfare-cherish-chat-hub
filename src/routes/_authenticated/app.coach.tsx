@@ -4,7 +4,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { MapPin, Clock, BookmarkPlus, ImageIcon, Wand2, Camera, Globe2 } from "lucide-react";
+import { MapPin, Clock, BookmarkPlus, ImageIcon, Wand2, Camera } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { saveItinerary } from "@/lib/wayfare.functions";
@@ -330,7 +330,7 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
         if (part.type === "tool-image_search") {
           const output = (part as { output?: PhotoSearchOutput }).output;
           if (!output?.photos?.length) return null;
-          return <PhotoGrid key={i} photos={output.photos.slice(0, 6)} />;
+          return <PhotoGrid key={i} photos={output.photos.slice(0, 1)} />;
         }
         return null;
       })}
@@ -369,48 +369,33 @@ function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
 }
 
 function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]> }) {
+  const photo = photos[0];
+  if (!photo) return null;
+
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-lg">
       <div className="flex items-center justify-between border-b border-border bg-sand px-4 py-3">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
           <Camera className="h-4 w-4 text-accent-foreground" />
-          HD place photos
+          HD place image
         </span>
-        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-          <Globe2 className="h-3 w-3" /> Verified place views
-        </span>
+        <span className="text-[11px] text-muted-foreground">Shown inside chat</span>
       </div>
-      <div className="grid gap-2 p-2 sm:grid-cols-2">
-        {photos.map((photo, index) => (
-          <a
-            key={photo.url}
-            href={photo.source_page ?? photo.url}
-            target="_blank"
-            rel="noreferrer"
-            className={
-              index === 0
-                ? "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm sm:col-span-2"
-                : "group relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-            }
-          >
-            <img
-              src={photo.url}
-              alt={photo.title}
-              loading="lazy"
-              className={
-                index === 0
-                  ? "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
-                  : "aspect-[5/4] w-full object-cover transition duration-500 group-hover:scale-105"
-              }
-            />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-3 pt-10">
-              <p className="line-clamp-2 text-xs font-semibold text-background">{photo.title}</p>
-              {photo.credit && (
-                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>
-              )}
-            </div>
-          </a>
-        ))}
+      <div className="p-2">
+        <figure className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          <img
+            src={photo.url}
+            alt={photo.title}
+            loading="lazy"
+            className="aspect-[4/3] w-full object-cover"
+          />
+          <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-4 pt-12">
+            <p className="line-clamp-2 text-sm font-semibold text-background">{photo.title}</p>
+            {photo.credit && (
+              <p className="mt-1 line-clamp-1 text-[11px] text-background/85">{photo.credit}</p>
+            )}
+          </figcaption>
+        </figure>
       </div>
     </div>
   );
