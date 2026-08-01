@@ -18,7 +18,9 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 Tool-use rules (mandatory):
 - Whenever the user mentions ANY destination, landmark, hotel, dish, or asks to see/show/visualize a place, IMMEDIATELY call image_search. The app renders ONE large HD image inside the chat before your text. Never say you cannot show images.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
-- For ANY question about news, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
+- For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
+- For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
+- Treat breaking stories as developing: separate confirmed facts from claims and never present an old article as today's update.
 - For money in another currency, call convert_currency and quote the rate.
 - Never claim an event has not happened just because your training data is old — always verify with live_lookup.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
@@ -42,6 +44,7 @@ type LiveLookupResult = {
   url: string;
   snippet: string;
   source: string;
+  publishedAt?: string;
   image?: string;
 };
 
@@ -62,6 +65,95 @@ function decodeHtml(value: string) {
     .replace(/<[^>]*>/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function extractXmlTag(item: string, tag: string) {
+  const match = item.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  return match?.[1]
+    ? decodeHtml(match[1].replace(/^<!\[CDATA\[/, "").replace(/\]\]>$/, ""))
+    : "";
+}
+
+function sourceFromUrl(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "Live news";
+  }
+}
+
+function isNewsQuery(query: string) {
+  return /\b(news|headline|headlines|breaking|latest|today|current events?|world update|updates|happening now)\b/i.test(
+    query,
+  );
+}
+
+async function googleNewsLookup(query: string): Promise<LiveLookupResult[]> {
+  const url = new URL("https://news.google.com/rss/search");
+  url.search = new URLSearchParams({
+    q: `${query} when:3d`,
+    hl: "en-US",
+    gl: "US",
+    ceid: "US:en",
+  }).toString();
+  const response = await fetch(url, {
+    headers: { Accept: "application/rss+xml,application/xml,text/xml" },
+  });
+  if (!response.ok) return [];
+  const items = (await response.text()).match(/<item>[\s\S]*?<\/item>/gi) ?? [];
+
+  return items.slice(0, 10).flatMap((item) => {
+    const title = extractXmlTag(item, "title");
+    const link = extractXmlTag(item, "link");
+    const description = extractXmlTag(item, "description");
+    const pubDate = extractXmlTag(item, "pubDate");
+    const source = extractXmlTag(item, "source") || sourceFromUrl(link);
+    if (!title || !link) return [];
+    const parsedDate = pubDate ? new Date(pubDate) : null;
+    const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : undefined;
+    return [{
+      title,
+      url: link,
+      snippet: description || `${title}. Reported by ${source}.`,
+      source,
+      ...(publishedAt ? { publishedAt } : {}),
+    }];
+  });
+}
+
+async function gdeltNewsLookup(query: string): Promise<LiveLookupResult[]> {
+  const url = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
+  url.search = new URLSearchParams({
+    query,
+    mode: "artlist",
+    maxrecords: "10",
+    sort: "datedesc",
+    format: "json",
+    timespan: "3d",
+  }).toString();
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) return [];
+  const data = (await response.json()) as {
+    articles?: Array<{ title?: string; url?: string; domain?: string; seendate?: string }>;
+  };
+
+  return (data.articles ?? []).flatMap((article) => {
+    if (!article.title || !article.url) return [];
+    const isoDate = article.seendate?.replace(
+      /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/,
+      "$1-$2-$3T$4:$5:$6Z",
+    );
+    const parsedDate = isoDate ? new Date(isoDate) : null;
+    const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : undefined;
+    const source = article.domain || sourceFromUrl(article.url);
+    return [{
+      title: decodeHtml(article.title),
+      url: article.url,
+      snippet: `${decodeHtml(article.title)}. Latest report indexed from ${source}.`,
+      source,
+      ...(publishedAt ? { publishedAt } : {}),
+    }];
+  });
 }
 
 function normalizeImageUrl(url?: string) {
@@ -226,12 +318,17 @@ async function wikipediaLookup(query: string): Promise<LiveLookupResult[]> {
 }
 
 async function liveLookup(query: string) {
-  const [bing, duck, wiki] = await Promise.allSettled([
+  const news = isNewsQuery(query);
+  const [googleNews, gdeltNews, bing, duck, wiki] = await Promise.allSettled([
+    googleNewsLookup(query),
+    gdeltNewsLookup(query),
     bingLookup(query),
     duckDuckGoLookup(query),
-    wikipediaLookup(query),
+    news ? Promise.resolve([]) : wikipediaLookup(query),
   ]);
   const combined = [
+    ...(googleNews.status === "fulfilled" ? googleNews.value : []),
+    ...(gdeltNews.status === "fulfilled" ? gdeltNews.value : []),
     ...(bing.status === "fulfilled" ? bing.value : []),
     ...(duck.status === "fulfilled" ? duck.value : []),
     ...(wiki.status === "fulfilled" ? wiki.value : []),
@@ -244,15 +341,18 @@ async function liveLookup(query: string) {
       seen.add(item.url);
       return true;
     })
-    .slice(0, 6);
+    .slice(0, news ? 10 : 6);
 
   return {
     query,
     searchedAt: new Date().toISOString(),
+    freshnessWindow: news ? "Past 3 days, newest reports prioritized" : "Live web search",
     results,
     instruction:
       results.length > 0
-        ? "Answer using these live sources and cite their links. Do not invent details not supported by the snippets."
+        ? news
+          ? "Summarize only these current reports. Put the newest verified development first, show each publication date and source, distinguish confirmed facts from developing claims, and cite a link for every headline. Do not use background knowledge as current news."
+          : "Answer using these live sources and cite their links. Do not invent details not supported by the snippets."
         : "No live sources were found. Say you could not verify it live and do not guess.",
   };
 }
@@ -545,7 +645,7 @@ export const Route = createFileRoute("/api/chat")({
           tools: {
             live_lookup: tool({
               description:
-                "Search live public sources for recent, factual, time-sensitive, score/result, price, schedule, visa, weather, opening-hours, or general knowledge questions that need verification.",
+                "Search live public sources, including fresh news feeds with publication timestamps, for headlines, breaking news, recent facts, scores/results, prices, schedules, visas, weather, opening hours, or knowledge that needs current verification. Always use this before answering time-sensitive questions.",
               inputSchema: z.object({
                 query: z
                   .string()
