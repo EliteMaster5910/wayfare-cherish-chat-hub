@@ -41,7 +41,7 @@ export const Route = createFileRoute("/api/travel-image")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const apiKey = process.env.LOVABLE_API_KEY;
+        const apiKey = process.env["LOVABLE_API_KEY"];
         if (!apiKey) return imageResponseFromSvg("Image service is not configured", 500);
 
         const url = new URL(request.url);
@@ -63,11 +63,9 @@ export const Route = createFileRoute("/api/travel-image")({
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              model: "openai/gpt-image-2",
-              prompt,
-              size: "1024x1024",
-              quality: "medium",
-              n: 1,
+              model: "google/gemini-3.1-flash-lite-image",
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
             }),
           });
 

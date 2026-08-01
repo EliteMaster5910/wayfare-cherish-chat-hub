@@ -4,10 +4,12 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { MapPin, Clock, BookmarkPlus, ImageIcon, Wand2, Camera } from "lucide-react";
+import { MapPin, Clock, BookmarkPlus, ImageIcon, Wand2, Camera, Download, Expand, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { saveItinerary } from "@/lib/wayfare.functions";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import logo from "@/assets/wayfare-logo.png";
 import {
   Conversation,
@@ -354,11 +356,9 @@ function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
         <Wand2 className="h-4 w-4 text-accent-foreground" />
         Generated travel scene
       </div>
-      <img
+      <OpenableTravelImage
         src={output.image_url}
         alt={output.caption ?? "Generated travel image"}
-        loading="lazy"
-        className="aspect-[4/3] w-full bg-muted object-cover"
       />
       <figcaption className="flex items-start gap-2 px-4 py-3 text-sm text-muted-foreground">
         <Wand2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
@@ -383,11 +383,10 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
       </div>
       <div className="p-2">
         <figure className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <img
+          <OpenableTravelImage
             src={photo.url}
             alt={photo.title}
-            loading="lazy"
-            className="aspect-[4/3] w-full object-cover"
+            overlay
           />
           <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-4 pt-12">
             <p className="line-clamp-2 text-sm font-semibold text-background">{photo.title}</p>
@@ -398,6 +397,96 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
         </figure>
       </div>
     </div>
+  );
+}
+
+function OpenableTravelImage({
+  src,
+  alt,
+  overlay = false,
+}: {
+  src: string;
+  alt: string;
+  overlay?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const imageSrc = attempt ? `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}` : src;
+
+  function retry() {
+    setFailed(false);
+    setLoading(true);
+    setAttempt((value) => value + 1);
+  }
+
+  return (
+    <>
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+        {loading && !failed && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted text-sm text-muted-foreground">
+            <span className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
+            Creating your HD image…
+          </div>
+        )}
+        {failed ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted px-6 text-center">
+            <ImageIcon className="h-7 w-7 text-muted-foreground" />
+            <p className="text-sm font-medium">The image didn’t load.</p>
+            <Button type="button" size="sm" variant="outline" onClick={retry}>
+              <RefreshCw /> Retry
+            </Button>
+          </div>
+        ) : (
+          <img
+            key={imageSrc}
+            src={imageSrc}
+            alt={alt}
+            loading="eager"
+            onLoad={() => setLoading(false)}
+            onError={() => {
+              setLoading(false);
+              setFailed(true);
+            }}
+            className="h-full w-full object-cover"
+          />
+        )}
+        {!loading && !failed && (
+          <Button
+            type="button"
+            size="icon"
+            variant="secondary"
+            aria-label={`Open ${alt}`}
+            title="Open image"
+            onClick={() => setOpen(true)}
+            className="absolute right-3 top-3 rounded-full bg-card/90 shadow-lg backdrop-blur"
+          >
+            <Expand />
+          </Button>
+        )}
+        {overlay && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-foreground/80 to-transparent" />}
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="h-[92dvh] w-[94vw] max-w-5xl overflow-hidden border-0 bg-foreground p-0">
+          <DialogTitle className="sr-only">{alt}</DialogTitle>
+          <DialogDescription className="sr-only">Full-size travel image</DialogDescription>
+          <img src={imageSrc} alt={alt} className="h-full w-full object-contain" />
+          <Button
+            asChild
+            size="icon"
+            variant="secondary"
+            className="absolute bottom-4 right-4 rounded-full bg-card/90 shadow-lg"
+            title="Download image"
+          >
+            <a href={imageSrc} download aria-label={`Download ${alt}`}>
+              <Download />
+            </a>
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
