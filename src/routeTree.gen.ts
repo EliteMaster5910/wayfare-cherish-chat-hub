@@ -19,6 +19,7 @@ import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/ap
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppTripsRouteImport } from './routes/_authenticated/app.trips'
 import { Route as AuthenticatedAppProfileRouteImport } from './routes/_authenticated/app.profile'
+import { Route as AuthenticatedAppMapRouteImport } from './routes/_authenticated/app.map'
 import { Route as AuthenticatedAppCoachRouteImport } from './routes/_authenticated/app.coach'
 import { Route as AuthenticatedAppTripsTripIdRouteImport } from './routes/_authenticated/app.trips.$tripId'
 
@@ -71,6 +72,11 @@ const AuthenticatedAppProfileRoute = AuthenticatedAppProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppMapRoute = AuthenticatedAppMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppCoachRoute = AuthenticatedAppCoachRouteImport.update({
   id: '/coach',
   path: '/coach',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
+  '/app/map': typeof AuthenticatedAppMapRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
   '/app/': typeof AuthenticatedAppIndexRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
+  '/app/map': typeof AuthenticatedAppMapRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
   '/app': typeof AuthenticatedAppIndexRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/_authenticated/app/coach': typeof AuthenticatedAppCoachRoute
+  '/_authenticated/app/map': typeof AuthenticatedAppMapRoute
   '/_authenticated/app/profile': typeof AuthenticatedAppProfileRoute
   '/_authenticated/app/trips': typeof AuthenticatedAppTripsRouteWithChildren
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/travel-image'
     | '/app/coach'
+    | '/app/map'
     | '/app/profile'
     | '/app/trips'
     | '/app/'
@@ -145,6 +155,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/travel-image'
     | '/app/coach'
+    | '/app/map'
     | '/app/profile'
     | '/app/trips'
     | '/app'
@@ -159,6 +170,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/travel-image'
     | '/_authenticated/app/coach'
+    | '/_authenticated/app/map'
     | '/_authenticated/app/profile'
     | '/_authenticated/app/trips'
     | '/_authenticated/app/'
@@ -245,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppProfileRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/map': {
+      id: '/_authenticated/app/map'
+      path: '/map'
+      fullPath: '/app/map'
+      preLoaderRoute: typeof AuthenticatedAppMapRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/coach': {
       id: '/_authenticated/app/coach'
       path: '/coach'
@@ -277,6 +296,7 @@ const AuthenticatedAppTripsRouteWithChildren =
 
 interface AuthenticatedAppRouteChildren {
   AuthenticatedAppCoachRoute: typeof AuthenticatedAppCoachRoute
+  AuthenticatedAppMapRoute: typeof AuthenticatedAppMapRoute
   AuthenticatedAppProfileRoute: typeof AuthenticatedAppProfileRoute
   AuthenticatedAppTripsRoute: typeof AuthenticatedAppTripsRouteWithChildren
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
@@ -284,6 +304,7 @@ interface AuthenticatedAppRouteChildren {
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppCoachRoute: AuthenticatedAppCoachRoute,
+  AuthenticatedAppMapRoute: AuthenticatedAppMapRoute,
   AuthenticatedAppProfileRoute: AuthenticatedAppProfileRoute,
   AuthenticatedAppTripsRoute: AuthenticatedAppTripsRouteWithChildren,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
