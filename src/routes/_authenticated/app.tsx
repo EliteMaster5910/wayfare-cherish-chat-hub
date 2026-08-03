@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Compass, MessageCircle, Map, User } from "lucide-react";
+import { Compass, MessageCircle, Map, MapPinned, User } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "@tanstack/react-router";
 import logo from "@/assets/wayfare-logo.png";
@@ -60,6 +60,7 @@ function BottomNav() {
   const items = [
     { to: "/app" as const, label: "Explore", icon: Compass, exact: true },
     { to: "/app/coach" as const, label: "Coach", icon: MessageCircle },
+    { to: "/app/map" as const, label: "Map", icon: MapPinned },
     { to: "/app/trips" as const, label: "Trips", icon: Map },
     { to: "/app/profile" as const, label: "You", icon: User },
   ];
