@@ -65,7 +65,7 @@ function TravelMap() {
     if (!map) return;
     const maplibregl = await import("maplibre-gl");
     markerRef.current?.remove();
-    markerRef.current = new maplibregl.Marker({ color: "#d9a21b" })
+    markerRef.current = new maplibregl.Marker({ color: "var(--accent)" })
       .setLngLat(place.coordinates)
       .setPopup(new maplibregl.Popup({ offset: 24 }).setHTML(`<strong>${place.name}</strong><br>${place.subtitle}`))
       .addTo(map);
