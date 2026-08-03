@@ -88,6 +88,20 @@ function isNewsQuery(query: string) {
   );
 }
 
+function messageText(message: UIMessage | undefined) {
+  if (!message) return "";
+  return message.parts
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join(" ")
+    .trim();
+}
+
+function needsLiveLookup(query: string) {
+  return /\b(news|headline|headlines|breaking|latest|today|current|now|recent|update|updates|weather|forecast|score|result|winner|won|price|visa|schedule|opening hours?)\b/i.test(
+    query,
+  );
+}
+
 async function googleNewsLookup(query: string): Promise<LiveLookupResult[]> {
   const url = new URL("https://news.google.com/rss/search");
   url.search = new URLSearchParams({
@@ -636,11 +650,19 @@ export const Route = createFileRoute("/api/chat")({
           : "";
 
         const gateway = createLovableAiGatewayProvider(key);
+        const latestUserMessage = [...body.messages]
+          .reverse()
+          .find((message) => message.role === "user");
+        const latestQuery = messageText(latestUserMessage);
+        const forceLiveLookup = needsLiveLookup(latestQuery);
         const result = streamText({
           model: gateway("openai/gpt-5.6-terra"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           providerOptions: { lovable: { service_tier: "priority", reasoningEffort: "none" } },
+          toolChoice: forceLiveLookup
+            ? { type: "tool", toolName: "live_lookup" }
+            : "auto",
           stopWhen: stepCountIs(50),
           tools: {
             live_lookup: tool({
