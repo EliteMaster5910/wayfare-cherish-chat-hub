@@ -61,6 +61,7 @@ type GeneratedImageOutput = {
 
 type PhotoSearchOutput = {
   photos?: { title: string; url: string; source_page?: string; credit?: string }[];
+  query?: string;
 };
 
 function Coach() {
@@ -331,12 +332,29 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
         }
         if (part.type === "tool-image_search") {
           const output = (part as { output?: PhotoSearchOutput }).output;
+          if (output && !output.photos?.length) {
+            return <PhotoUnavailable key={i} query={output.query} />;
+          }
           if (!output?.photos?.length) return null;
           return <PhotoGrid key={i} photos={output.photos.slice(0, 1)} />;
         }
         return null;
       })}
     </Message>
+  );
+}
+
+function PhotoUnavailable({ query }: { query?: string }) {
+  return (
+    <div className="flex items-start gap-3 rounded-2xl border border-border bg-card/90 p-4 text-sm shadow-sm">
+      <ImageIcon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+      <div>
+        <p className="font-semibold text-foreground">No verified real photo found</p>
+        <p className="mt-1 text-muted-foreground">
+          I won’t replace {query ? `“${query}”` : "this place"} with an inaccurate AI-made image.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -377,7 +395,7 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
       <div className="flex items-center justify-between border-b border-border bg-sand px-4 py-3">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
           <Camera className="h-4 w-4 text-accent-foreground" />
-          HD place image
+          Verified HD photograph
         </span>
         <span className="text-[11px] text-muted-foreground">Shown inside chat</span>
       </div>
@@ -427,7 +445,7 @@ function OpenableTravelImage({
         {loading && !failed && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted text-sm text-muted-foreground">
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
-            Creating your HD image…
+            Loading the HD photograph…
           </div>
         )}
         {failed ? (
