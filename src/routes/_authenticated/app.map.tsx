@@ -1,20 +1,36 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, LocateFixed, MapPin, Search } from "lucide-react";
+import { ArrowLeft, Car, LocateFixed, MapPin, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Place = {
   name: string;
   subtitle: string;
-  coordinates: [number, number];
+  coordinates: { lat: number; lng: number };
 };
 
 const FEATURED_PLACES: Place[] = [
-  { name: "Lauterbrunnen", subtitle: "Swiss Alps", coordinates: [7.9081, 46.5935] },
-  { name: "Lofoten", subtitle: "Norway", coordinates: [13.5527, 68.208] },
-  { name: "Jaipur", subtitle: "India", coordinates: [75.7873, 26.9124] },
-  { name: "Seville", subtitle: "Spain", coordinates: [-5.9845, 37.3891] },
+  { name: "Lauterbrunnen", subtitle: "Swiss Alps", coordinates: { lat: 46.5935, lng: 7.9081 } },
+  { name: "Lofoten", subtitle: "Norway", coordinates: { lat: 68.208, lng: 13.5527 } },
+  { name: "Jaipur", subtitle: "India", coordinates: { lat: 26.9124, lng: 75.7873 } },
+  { name: "Seville", subtitle: "Spain", coordinates: { lat: 37.3891, lng: -5.9845 } },
 ];
+
+type GoogleMap = { setCenter: (point: Place["coordinates"]) => void; setZoom: (zoom: number) => void };
+type GoogleMarker = { setMap: (map: GoogleMap | null) => void };
+type GoogleMapsApi = {
+  Map: new (node: HTMLElement, options: Record<string, unknown>) => GoogleMap;
+  Marker: new (options: Record<string, unknown>) => GoogleMarker;
+  InfoWindow: new (options: Record<string, unknown>) => { open: (options: Record<string, unknown>) => void };
+  importLibrary: (name: string) => Promise<Record<string, new () => HTMLElement>>;
+};
+
+declare global {
+  interface Window {
+    google?: { maps: GoogleMapsApi };
+    initWayfareGoogleMap?: () => void;
+  }
+}
 
 export const Route = createFileRoute("/_authenticated/app/map")({
   head: () => ({
@@ -32,74 +48,81 @@ export const Route = createFileRoute("/_authenticated/app/map")({
 
 function TravelMap() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<import("maplibre-gl").Map | null>(null);
-  const markerRef = useRef<import("maplibre-gl").Marker | null>(null);
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [message, setMessage] = useState("Tap a place or search anywhere");
+  const autocompleteRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<GoogleMap | null>(null);
+  const markerRef = useRef<GoogleMarker | null>(null);
+  const [message, setMessage] = useState("Search Google Maps or pick a destination");
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
+    const browserKey = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
+    const trackingId = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID;
     let cancelled = false;
-    void import("maplibre-gl").then((maplibregl) => {
-      if (cancelled || !containerRef.current) return;
-      const map = new maplibregl.Map({
-        container: containerRef.current,
-        style: "https://tiles.openfreemap.org/styles/liberty",
-        center: [10, 28],
-        zoom: 1.4,
-        attributionControl: false,
+
+    const initialize = async () => {
+      if (cancelled || !containerRef.current || !window.google) return;
+      const maps = window.google.maps;
+      mapRef.current = new maps.Map(containerRef.current, {
+        center: { lat: 28, lng: 10 }, zoom: 2, mapTypeControl: true,
+        streetViewControl: true, fullscreenControl: true, gestureHandling: "greedy",
       });
-      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
-      map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
-      mapRef.current = map;
-    });
+      setMapReady(true);
+
+      const places = await maps.importLibrary("places");
+      const Autocomplete = places.PlaceAutocompleteElement;
+      if (!Autocomplete || !autocompleteRef.current) return;
+      const autocomplete = new Autocomplete();
+      autocomplete.setAttribute("placeholder", "Search places on Google Maps");
+      autocomplete.className = "w-full";
+      autocomplete.addEventListener("gmp-select", async (event: Event) => {
+        const detail = (event as CustomEvent<{ placePrediction?: { toPlace: () => { fetchFields: (options: Record<string, unknown>) => Promise<void>; displayName?: string; formattedAddress?: string; location?: { lat: () => number; lng: () => number } } } }>).detail;
+        const place = detail.placePrediction?.toPlace();
+        if (!place) return;
+        await place.fetchFields({ fields: ["displayName", "formattedAddress", "location"] });
+        if (!place.location) return;
+        showPlace({
+          name: place.displayName || "Selected place",
+          subtitle: place.formattedAddress || "Google Maps",
+          coordinates: { lat: place.location.lat(), lng: place.location.lng() },
+        });
+      });
+      autocompleteRef.current.replaceChildren(autocomplete);
+    };
+
+    if (!browserKey) {
+      setMessage("Google Maps connection is unavailable");
+      return;
+    }
+    if (window.google) void initialize();
+    else {
+      window.initWayfareGoogleMap = () => void initialize();
+      const script = document.createElement("script");
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(browserKey)}&libraries=places&loading=async&callback=initWayfareGoogleMap&channel=${encodeURIComponent(trackingId || "wayfare")}`;
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
     return () => {
       cancelled = true;
-      mapRef.current?.remove();
+      markerRef.current?.setMap(null);
       mapRef.current = null;
+      delete window.initWayfareGoogleMap;
     };
   }, []);
 
-  async function showPlace(place: Place) {
+  function showPlace(place: Place) {
     const map = mapRef.current;
-    if (!map) return;
-    const maplibregl = await import("maplibre-gl");
-    markerRef.current?.remove();
-    markerRef.current = new maplibregl.Marker({ color: "var(--accent)" })
-      .setLngLat(place.coordinates)
-      .setPopup(new maplibregl.Popup({ offset: 24 }).setHTML(`<strong>${place.name}</strong><br>${place.subtitle}`))
-      .addTo(map);
-    markerRef.current.togglePopup();
-    map.flyTo({ center: place.coordinates, zoom: 10, duration: 1400 });
+    const maps = window.google?.maps;
+    if (!map || !maps) return;
+    markerRef.current?.setMap(null);
+    const marker = new maps.Marker({ position: place.coordinates, map, title: place.name });
+    markerRef.current = marker;
+    new maps.InfoWindow({ content: `<strong>${place.name}</strong><br>${place.subtitle}` }).open({ map, anchor: marker });
+    map.setCenter(place.coordinates);
+    map.setZoom(13);
+    setSelectedPlace(place);
     setMessage(`${place.name} · ${place.subtitle}`);
-  }
-
-  async function searchPlace() {
-    const value = query.trim();
-    if (!value || searching) return;
-    setSearching(true);
-    setMessage("Searching the map…");
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(value)}`,
-        { headers: { Accept: "application/json" } },
-      );
-      const results = (await response.json()) as Array<{ display_name: string; lat: string; lon: string }>;
-      const result = results[0];
-      if (!result) {
-        setMessage("No matching place found");
-        return;
-      }
-      await showPlace({
-        name: result.display_name.split(",")[0] || value,
-        subtitle: result.display_name.split(",").slice(1, 3).join(",").trim(),
-        coordinates: [Number(result.lon), Number(result.lat)],
-      });
-    } catch {
-      setMessage("Map search is temporarily unavailable");
-    } finally {
-      setSearching(false);
-    }
   }
 
   function locateMe() {
@@ -109,7 +132,7 @@ function TravelMap() {
     }
     setMessage("Finding your location…");
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => void showPlace({ name: "You are here", subtitle: "Current location", coordinates: [coords.longitude, coords.latitude] }),
+      ({ coords }) => showPlace({ name: "You are here", subtitle: "Current location", coordinates: { lat: coords.latitude, lng: coords.longitude } }),
       () => setMessage("Allow location access to find yourself on the map"),
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -117,28 +140,20 @@ function TravelMap() {
 
   return (
     <main className="relative h-[calc(100dvh-5rem)] overflow-hidden bg-muted">
-      <div ref={containerRef} className="absolute inset-0" aria-label="Interactive world travel map" />
+      <div ref={containerRef} className="absolute inset-0" aria-label="Interactive Google travel map" />
 
       <header className="absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-foreground/70 to-transparent px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="mx-auto flex max-w-2xl items-center gap-3">
           <Button asChild size="icon" variant="secondary" className="shrink-0 rounded-full bg-card/95 shadow-lg">
             <Link to="/app" aria-label="Back to Explore"><ArrowLeft /></Link>
           </Button>
-          <form
+          <div
             className="flex min-w-0 flex-1 items-center rounded-full bg-card/95 p-1.5 pl-4 shadow-xl backdrop-blur"
-            onSubmit={(event) => { event.preventDefault(); void searchPlace(); }}
           >
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search a city, beach or landmark"
-              className="min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
-            />
-            <Button type="submit" size="sm" disabled={!query.trim() || searching} className="rounded-full">
-              {searching ? "Finding…" : "Go"}
-            </Button>
-          </form>
+            <div ref={autocompleteRef} className="min-w-0 flex-1 px-2" />
+            {!mapReady && <span className="px-2 text-xs text-muted-foreground">Loading…</span>}
+          </div>
           <Button type="button" size="icon" variant="secondary" onClick={locateMe} className="shrink-0 rounded-full bg-card/95 shadow-lg" aria-label="Show my location">
             <LocateFixed />
           </Button>
@@ -149,10 +164,17 @@ function TravelMap() {
         <div className="rounded-2xl border border-card/50 bg-card/95 p-3 shadow-2xl backdrop-blur-xl">
           <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
             <MapPin className="h-3.5 w-3.5 text-accent" /> {message}
+            {selectedPlace && (
+              <Button asChild size="sm" className="ml-auto h-7 rounded-full">
+                <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPlace.coordinates.lat},${selectedPlace.coordinates.lng}`} target="_blank" rel="noreferrer">
+                  <Car className="h-3.5 w-3.5" /> Directions
+                </a>
+              </Button>
+            )}
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {FEATURED_PLACES.map((place) => (
-              <Button key={place.name} type="button" variant="outline" onClick={() => void showPlace(place)} className="h-auto shrink-0 flex-col items-start gap-0 rounded-xl px-3 py-2">
+                <Button key={place.name} type="button" variant="outline" onClick={() => showPlace(place)} className="h-auto shrink-0 flex-col items-start gap-0 rounded-xl px-3 py-2">
                 <span className="text-xs font-semibold">{place.name}</span>
                 <span className="text-[10px] font-normal text-muted-foreground">{place.subtitle}</span>
               </Button>
