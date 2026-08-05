@@ -634,7 +634,9 @@ async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
     }>;
   };
   const place = searchData.places?.[0];
-  const photo = place?.photos?.[0];
+  const photo = [...(place?.photos ?? [])].sort(
+    (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
+  )[0];
   if (!place || !photo?.name) return [];
 
   const mediaResponse = await fetch(
