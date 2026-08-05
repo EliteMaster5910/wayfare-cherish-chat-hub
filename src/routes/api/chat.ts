@@ -10,13 +10,13 @@ Your goal: help the user explore destinations, plan trips, prep for travel, and 
 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
-- image_search: show ONE large HD in-chat image of a place, landmark, palace, dish, or hotel. Use whenever the user mentions a destination, asks to "show", "see", or "visualize" a place, or when a single strong image would make a recommendation come alive.
+- image_search: find ONE real, verified, high-resolution photograph of a place, landmark, palace, dish, or hotel. Use whenever the user asks to show or see a real place.
 - generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- Whenever the user mentions ANY destination, landmark, hotel, dish, or asks to see/show/visualize a place, IMMEDIATELY call image_search. The app renders ONE large HD image inside the chat before your text. Never say you cannot show images.
+- Whenever the user asks for a photo of a real destination, landmark, hotel, or dish, IMMEDIATELY call image_search. It returns only a real sourced photograph, never an AI reconstruction. If no verified matching photo is found, say so honestly rather than generating a substitute.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
 - For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
@@ -98,6 +98,12 @@ function messageText(message: UIMessage | undefined) {
 
 function needsLiveLookup(query: string) {
   return /\b(news|headline|headlines|breaking|latest|today|current|now|recent|update|updates|weather|forecast|score|result|winner|won|price|visa|schedule|opening hours?)\b/i.test(
+    query,
+  );
+}
+
+function needsImageSearch(query: string) {
+  return /\b(show|see|give|find|display|send)\b[\s\S]*\b(image|photo|picture|pic)\b|\b(image|photo|picture|pic)\b[\s\S]*\b(of|for|from)\b/i.test(
     query,
   );
 }
@@ -446,6 +452,9 @@ function cleanImageQuery(query: string) {
   if (/statue\s+of\s+(liberty|l|li|lib|libe)|liberty\s+statue|liberty\s+island/.test(haystack)) {
     return "Statue of Liberty on Liberty Island, New York Harbor";
   }
+  if (/\b(?:sesk|iskon|iskcon)\b[\s\S]*\bkanpur\b|\bkanpur\b[\s\S]*\b(?:sesk|iskon|iskcon)\b/.test(haystack)) {
+    return "ISKCON Kanpur Sri Sri Radha Madhav Temple";
+  }
   return normalized || query.trim();
 }
 
@@ -510,7 +519,7 @@ async function curatedImageSearch(query: string): Promise<PhotoResult[]> {
 async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
   const url = new URL("https://api.openverse.engineering/v1/images/");
   url.search = new URLSearchParams({
-    q: `${query} travel photography landmark exterior scenic high resolution`,
+    q: `"${query}"`,
     page_size: "12",
     mature: "false",
   }).toString();
@@ -549,31 +558,132 @@ async function openverseImageSearch(query: string): Promise<PhotoResult[]> {
   return photos;
 }
 
+async function wikimediaCommonsImageSearch(query: string): Promise<PhotoResult[]> {
+  const url = new URL("https://commons.wikimedia.org/w/api.php");
+  url.search = new URLSearchParams({
+    action: "query",
+    generator: "search",
+    gsrsearch: `${query} filetype:bitmap`,
+    gsrnamespace: "6",
+    gsrlimit: "15",
+    prop: "imageinfo",
+    iiprop: "url|size|extmetadata",
+    iiurlwidth: "1800",
+    format: "json",
+    origin: "*",
+  }).toString();
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "WayfareAI/1.0" },
+  });
+  if (!response.ok) return [];
+  const data = (await response.json()) as {
+    query?: { pages?: Record<string, {
+      title?: string;
+      imageinfo?: Array<{
+        url?: string;
+        thumburl?: string;
+        descriptionurl?: string;
+        width?: number;
+        height?: number;
+        extmetadata?: { Artist?: { value?: string }; Credit?: { value?: string } };
+      }>;
+    }> };
+  };
+  const photos: PhotoResult[] = [];
+  for (const page of Object.values(data.query?.pages ?? {})) {
+    const info = page.imageinfo?.[0];
+    const imageUrl = info?.thumburl || info?.url;
+    if (!imageUrl) continue;
+    const rawCredit = info.extmetadata?.Artist?.value || info.extmetadata?.Credit?.value;
+    pushPhoto(photos, {
+      title: decodeHtml((page.title || query).replace(/^File:/i, "").replace(/\.[a-z0-9]+$/i, "")),
+      url: imageUrl,
+      source_page: info.descriptionurl,
+      credit: rawCredit ? decodeHtml(rawCredit) : "Wikimedia Commons contributor",
+      width: info.width,
+      height: info.height,
+    });
+  }
+  return photos;
+}
+
+async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
+  const lovableApiKey = process.env.LOVABLE_API_KEY;
+  const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!lovableApiKey || !mapsApiKey) return [];
+
+  const searchResponse = await fetch(
+    "https://connector-gateway.lovable.dev/google_maps/places/v1/places:searchText",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${lovableApiKey}`,
+        "X-Connection-Api-Key": mapsApiKey,
+        "Content-Type": "application/json",
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
+      },
+      body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
+    },
+  );
+  if (!searchResponse.ok) return [];
+  const searchData = (await searchResponse.json()) as {
+    places?: Array<{
+      displayName?: { text?: string };
+      formattedAddress?: string;
+      photos?: Array<{ name?: string; widthPx?: number; heightPx?: number; authorAttributions?: Array<{ displayName?: string }> }>;
+    }>;
+  };
+  const place = searchData.places?.[0];
+  const photo = [...(place?.photos ?? [])].sort(
+    (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
+  )[0];
+  if (!place || !photo?.name) return [];
+
+  const mediaResponse = await fetch(
+    `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=1800&skipHttpRedirect=true`,
+    {
+      headers: {
+        Authorization: `Bearer ${lovableApiKey}`,
+        "X-Connection-Api-Key": mapsApiKey,
+      },
+    },
+  );
+  if (!mediaResponse.ok) return [];
+  const media = (await mediaResponse.json()) as { photoUri?: string };
+  if (!media.photoUri) return [];
+  const author = photo.authorAttributions?.[0]?.displayName;
+  return [{
+    title: place.displayName?.text || query,
+    url: media.photoUri,
+    credit: author ? `Google Places photo · ${author}` : "Google Places photo",
+    width: photo.widthPx,
+    height: photo.heightPx,
+  }];
+}
+
 async function imageSearch(
   query: string,
-  apiKey: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const cleanedQuery = cleanImageQuery(query);
   const photos: PhotoResult[] = [];
-
-  const prompt = makeTravelImagePrompt(
-    `${cleanedQuery}, one single accurate hero image, iconic front-facing travel view, no people as the subject, no portrait, no unrelated person, no collage`,
-  );
-  photos.push({
-    title: cleanedQuery,
-    url: buildGeneratedImageUrl(prompt, apiKey),
-    credit: "HD in-chat image",
-    width: 1024,
-    height: 1024,
-  });
+  const results = await Promise.allSettled([
+    googlePlacesImageSearch(cleanedQuery),
+    curatedImageSearch(cleanedQuery),
+    wikimediaCommonsImageSearch(cleanedQuery),
+    openverseImageSearch(cleanedQuery),
+  ]);
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const photo of result.value) pushPhoto(photos, photo);
+  }
 
   return {
     query: cleanedQuery,
     photos: photos.slice(0, 1),
     instruction:
       photos.length > 0
-        ? "The UI displays one large HD in-chat image before the text. Write a travel-magazine style answer about exactly this visible place. Do not mention external image sources, links, or Wikipedia. Never say you cannot show photos."
-        : "No photos available right now. Answer helpfully in text.",
+        ? `The UI displays one real sourced photograph matching “${cleanedQuery}”. Identify it by that corrected place name. Do not claim the photo was AI-generated.`
+        : `No sufficiently large, verified real photograph matching “${cleanedQuery}” was found. Say this clearly and do not generate or substitute an AI image.`,
   };
 }
 
@@ -655,12 +765,15 @@ export const Route = createFileRoute("/api/chat")({
           .find((message) => message.role === "user");
         const latestQuery = messageText(latestUserMessage);
         const forceLiveLookup = needsLiveLookup(latestQuery);
+        const forceImageSearch = needsImageSearch(latestQuery);
         const result = streamText({
           model: gateway("openai/gpt-5.6-terra"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           providerOptions: { lovable: { service_tier: "priority", reasoningEffort: "none" } },
-          toolChoice: forceLiveLookup
+          toolChoice: forceImageSearch
+            ? { type: "tool", toolName: "image_search" }
+            : forceLiveLookup
             ? { type: "tool", toolName: "live_lookup" }
             : "auto",
           stopWhen: stepCountIs(50),
@@ -677,7 +790,7 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Show one large HD in-chat image of a place, landmark, palace, dish, hotel, or region. Call whenever the user mentions a destination or wants to see/visualize somewhere. The app displays the returned image before the text without opening external sources.",
+                "Find one real, sourced, high-resolution photograph of a specific place, landmark, palace, dish, hotel, or region. Correct obvious spelling errors in the query. Never returns an AI-generated substitute.",
               inputSchema: z.object({
                 query: z
                   .string()
@@ -685,7 +798,7 @@ export const Route = createFileRoute("/api/chat")({
                     "What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'.",
                   ),
               }),
-              execute: async ({ query }) => imageSearch(query, key),
+              execute: async ({ query }) => imageSearch(query),
             }),
             generate_travel_image: tool({
               description:
