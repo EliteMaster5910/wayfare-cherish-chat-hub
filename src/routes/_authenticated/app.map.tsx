@@ -51,8 +51,6 @@ function TravelMap() {
   const autocompleteRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMap | null>(null);
   const markerRef = useRef<GoogleMarker | null>(null);
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
   const [message, setMessage] = useState("Search Google Maps or pick a destination");
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -127,32 +125,6 @@ function TravelMap() {
     setMessage(`${place.name} · ${place.subtitle}`);
   }
 
-  async function searchPlace() {
-    const value = query.trim();
-    if (!value || searching) return;
-    setSearching(true);
-    setMessage("Searching Google Maps…");
-    try {
-      const geocoder = new (window.google?.maps as GoogleMapsApi & { Geocoder?: new () => { geocode: (request: Record<string, unknown>) => Promise<{ results: Array<{ formatted_address: string; geometry: { location: { lat: () => number; lng: () => number } } }> }> } }).Geocoder?.();
-      if (!geocoder) throw new Error("Google Maps is loading");
-      const { results } = await geocoder.geocode({ address: value });
-      const result = results[0];
-      if (!result) {
-        setMessage("No matching place found");
-        return;
-      }
-      showPlace({
-        name: result.formatted_address.split(",")[0] || value,
-        subtitle: result.formatted_address,
-        coordinates: { lat: result.geometry.location.lat(), lng: result.geometry.location.lng() },
-      });
-    } catch {
-      setMessage("Map search is temporarily unavailable");
-    } finally {
-      setSearching(false);
-    }
-  }
-
   function locateMe() {
     if (!navigator.geolocation) {
       setMessage("Location is not available on this device");
@@ -160,7 +132,7 @@ function TravelMap() {
     }
     setMessage("Finding your location…");
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => void showPlace({ name: "You are here", subtitle: "Current location", coordinates: [coords.longitude, coords.latitude] }),
+      ({ coords }) => showPlace({ name: "You are here", subtitle: "Current location", coordinates: { lat: coords.latitude, lng: coords.longitude } }),
       () => setMessage("Allow location access to find yourself on the map"),
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -175,17 +147,13 @@ function TravelMap() {
           <Button asChild size="icon" variant="secondary" className="shrink-0 rounded-full bg-card/95 shadow-lg">
             <Link to="/app" aria-label="Back to Explore"><ArrowLeft /></Link>
           </Button>
-          <form
+          <div
             className="flex min-w-0 flex-1 items-center rounded-full bg-card/95 p-1.5 pl-4 shadow-xl backdrop-blur"
-            onSubmit={(event) => { event.preventDefault(); void searchPlace(); }}
           >
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div ref={autocompleteRef} className="min-w-0 flex-1 px-2" />
             {!mapReady && <span className="px-2 text-xs text-muted-foreground">Loading…</span>}
-            <Button type="submit" size="sm" disabled={!query.trim() || searching} className="rounded-full">
-              {searching ? "Finding…" : "Go"}
-            </Button>
-          </form>
+          </div>
           <Button type="button" size="icon" variant="secondary" onClick={locateMe} className="shrink-0 rounded-full bg-card/95 shadow-lg" aria-label="Show my location">
             <LocateFixed />
           </Button>
