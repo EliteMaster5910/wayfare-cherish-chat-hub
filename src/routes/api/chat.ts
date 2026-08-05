@@ -607,12 +607,65 @@ async function wikimediaCommonsImageSearch(query: string): Promise<PhotoResult[]
   return photos;
 }
 
+async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
+  const lovableApiKey = process.env.LOVABLE_API_KEY;
+  const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!lovableApiKey || !mapsApiKey) return [];
+
+  const searchResponse = await fetch(
+    "https://connector-gateway.lovable.dev/google_maps/places/v1/places:searchText",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${lovableApiKey}`,
+        "X-Connection-Api-Key": mapsApiKey,
+        "Content-Type": "application/json",
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
+      },
+      body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
+    },
+  );
+  if (!searchResponse.ok) return [];
+  const searchData = (await searchResponse.json()) as {
+    places?: Array<{
+      displayName?: { text?: string };
+      formattedAddress?: string;
+      photos?: Array<{ name?: string; widthPx?: number; heightPx?: number; authorAttributions?: Array<{ displayName?: string }> }>;
+    }>;
+  };
+  const place = searchData.places?.[0];
+  const photo = place?.photos?.[0];
+  if (!place || !photo?.name) return [];
+
+  const mediaResponse = await fetch(
+    `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=1800&skipHttpRedirect=true`,
+    {
+      headers: {
+        Authorization: `Bearer ${lovableApiKey}`,
+        "X-Connection-Api-Key": mapsApiKey,
+      },
+    },
+  );
+  if (!mediaResponse.ok) return [];
+  const media = (await mediaResponse.json()) as { photoUri?: string };
+  if (!media.photoUri) return [];
+  const author = photo.authorAttributions?.[0]?.displayName;
+  return [{
+    title: place.displayName?.text || query,
+    url: media.photoUri,
+    credit: author ? `Google Places photo · ${author}` : "Google Places photo",
+    width: photo.widthPx,
+    height: photo.heightPx,
+  }];
+}
+
 async function imageSearch(
   query: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
   const cleanedQuery = cleanImageQuery(query);
   const photos: PhotoResult[] = [];
   const results = await Promise.allSettled([
+    googlePlacesImageSearch(cleanedQuery),
     curatedImageSearch(cleanedQuery),
     wikimediaCommonsImageSearch(cleanedQuery),
     openverseImageSearch(cleanedQuery),
