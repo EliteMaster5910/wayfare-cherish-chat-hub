@@ -170,15 +170,18 @@ function CoachChat({
           .map((p) => (p.type === "text" ? p.text : ""))
           .join("")
           .trim();
+      const isUuid = (value: string) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
       const rows = newOnes
         .filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({
-          id: m.id,
+          id: isUuid(m.id) ? m.id : crypto.randomUUID(),
           user_id: u.user!.id,
           role: m.role,
           content: text(m) || "(tool call)",
           parts: JSON.parse(JSON.stringify(m.parts)) as never,
         }));
+
       if (rows.length === 0) return;
       const { error } = await supabase.from("chat_messages").upsert(rows, { onConflict: "id" });
       if (!error) newOnes.forEach((m) => savedIds.current.add(m.id));
