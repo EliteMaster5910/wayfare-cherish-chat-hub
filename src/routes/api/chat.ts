@@ -952,7 +952,20 @@ export const Route = createFileRoute("/api/chat")({
           },
         });
 
-        return result.toUIMessageStreamResponse({ originalMessages: body.messages });
+        return result.toUIMessageStreamResponse({
+          originalMessages: body.messages,
+          onError: (error) => {
+            const message = error instanceof Error ? error.message : String(error);
+            if (/payment required|402|insufficient/i.test(message)) {
+              return "The AI workspace has run out of AI credits, so the coach can't reply right now. Add credits and try again.";
+            }
+            if (/rate limit|429/i.test(message)) {
+              return "The coach is being rate limited right now. Please try again in a moment.";
+            }
+            return `Coach error: ${message}`;
+          },
+        });
+
       },
     },
   },
