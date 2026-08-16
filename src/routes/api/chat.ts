@@ -443,20 +443,47 @@ const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
   },
 ];
 
+const SPELLING_FIXES: Array<[RegExp, string]> = [
+  [/\b(sesk|iskon|isckon|iscon|iskcon)\b/gi, "ISKCON"],
+  [/\b(mandir)\b/gi, "temple"],
+  [/\b(masjid)\b/gi, "mosque"],
+  [/\b(qila|killa)\b/gi, "fort"],
+  [/\b(statue\s+of\s+(?:l|li|lib|libe|libert)\b)/gi, "Statue of Liberty"],
+];
+
 function cleanImageQuery(query: string) {
-  const normalized = decodeHtml(query)
-    .replace(/\b(image|images|img|photo|photos|picture|pictures|pic|show|see|give|display|of)\b/gi, " ")
+  let normalized = decodeHtml(query)
+    .replace(
+      /\b(image|images|img|photo|photos|picture|pictures|pic|pics|show|see|give|display|me|the|a|an|some|real|hd|high|quality|of|please|can|you)\b/gi,
+      " ",
+    )
+    .replace(/[?!.,]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  for (const [pattern, replacement] of SPELLING_FIXES) {
+    normalized = normalized.replace(pattern, replacement);
+  }
   const haystack = `${query} ${normalized}`.toLowerCase();
   if (/statue\s+of\s+(liberty|l|li|lib|libe)|liberty\s+statue|liberty\s+island/.test(haystack)) {
     return "Statue of Liberty on Liberty Island, New York Harbor";
   }
-  if (/\b(?:sesk|iskon|iskcon)\b[\s\S]*\bkanpur\b|\bkanpur\b[\s\S]*\b(?:sesk|iskon|iskcon)\b/.test(haystack)) {
-    return "ISKCON Kanpur Sri Sri Radha Madhav Temple";
-  }
   return normalized || query.trim();
 }
+
+/** Broadest-to-narrowest search strings so a fuzzy or misspelled place still resolves. */
+function queryVariants(rawQuery: string) {
+  const cleaned = cleanImageQuery(rawQuery);
+  let fixed = decodeHtml(rawQuery).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  for (const [pattern, replacement] of SPELLING_FIXES) {
+    fixed = fixed.replace(pattern, replacement);
+  }
+  const withoutFillers = cleaned.replace(/\b(in|at|near|around|from)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const variants = [cleaned, fixed, withoutFillers, rawQuery.trim()]
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return { cleaned, variants: Array.from(new Set(variants)) };
+}
+
 
 function isBadPhotoCandidate(title: string, url: string) {
   const haystack = `${title} ${url}`.toLowerCase();
