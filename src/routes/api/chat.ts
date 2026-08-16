@@ -634,7 +634,8 @@ async function wikimediaCommonsImageSearch(query: string): Promise<PhotoResult[]
   return photos;
 }
 
-async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
+/** Resolves a place through Google Places (handles typos + local landmarks) and returns its best photos. */
+async function googlePlacesImageSearch(query: string, limit = 3): Promise<PhotoResult[]> {
   const lovableApiKey = process.env.LOVABLE_API_KEY;
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
   if (!lovableApiKey || !mapsApiKey) return [];
@@ -649,7 +650,7 @@ async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
         "Content-Type": "application/json",
         "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
       },
-      body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
+      body: JSON.stringify({ textQuery: query, maxResultCount: 3 }),
     },
   );
   if (!searchResponse.ok) return [];
@@ -660,59 +661,110 @@ async function googlePlacesImageSearch(query: string): Promise<PhotoResult[]> {
       photos?: Array<{ name?: string; widthPx?: number; heightPx?: number; authorAttributions?: Array<{ displayName?: string }> }>;
     }>;
   };
-  const place = searchData.places?.[0];
-  const photo = [...(place?.photos ?? [])].sort(
-    (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
-  )[0];
-  if (!place || !photo?.name) return [];
+  const place = (searchData.places ?? []).find((p) => (p.photos ?? []).length > 0);
+  if (!place) return [];
+  const candidates = [...(place.photos ?? [])]
+    .sort((a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0))
+    .slice(0, limit);
 
-  const mediaResponse = await fetch(
-    `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=1800&skipHttpRedirect=true`,
-    {
-      headers: {
-        Authorization: `Bearer ${lovableApiKey}`,
-        "X-Connection-Api-Key": mapsApiKey,
-      },
-    },
+  const settled = await Promise.allSettled(
+    candidates.map(async (photo) => {
+      if (!photo.name) return null;
+      const mediaResponse = await fetch(
+        `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true`,
+        {
+          headers: {
+            Authorization: `Bearer ${lovableApiKey}`,
+            "X-Connection-Api-Key": mapsApiKey,
+          },
+        },
+      );
+      if (!mediaResponse.ok) return null;
+      const media = (await mediaResponse.json()) as { photoUri?: string };
+      if (!media.photoUri) return null;
+      const author = photo.authorAttributions?.[0]?.displayName;
+      return {
+        title: place.displayName?.text || query,
+        url: media.photoUri,
+        credit: author ? `Google Places photo · ${author}` : "Google Places photo",
+        width: photo.widthPx,
+        height: photo.heightPx,
+      } satisfies PhotoResult;
+    }),
   );
-  if (!mediaResponse.ok) return [];
-  const media = (await mediaResponse.json()) as { photoUri?: string };
-  if (!media.photoUri) return [];
-  const author = photo.authorAttributions?.[0]?.displayName;
-  return [{
-    title: place.displayName?.text || query,
-    url: media.photoUri,
-    credit: author ? `Google Places photo · ${author}` : "Google Places photo",
-    width: photo.widthPx,
-    height: photo.heightPx,
-  }];
+
+  const photos: PhotoResult[] = [];
+  for (const result of settled) {
+    if (result.status === "fulfilled" && result.value) photos.push(result.value);
+  }
+  return photos;
+}
+
+/** Wikipedia full-text search → article lead photo. Covers landmarks Places can miss. */
+async function wikipediaSearchPhoto(query: string): Promise<PhotoResult[]> {
+  const url = new URL("https://en.wikipedia.org/w/api.php");
+  url.search = new URLSearchParams({
+    action: "query",
+    list: "search",
+    srsearch: query,
+    srlimit: "3",
+    format: "json",
+    origin: "*",
+  }).toString();
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "WayfareAI/1.0" },
+  });
+  if (!response.ok) return [];
+  const data = (await response.json()) as { query?: { search?: Array<{ title?: string }> } };
+  const titles = (data.query?.search ?? []).map((s) => s.title).filter(Boolean) as string[];
+  const settled = await Promise.allSettled(titles.map((title) => wikipediaSummaryPhoto(title)));
+  const photos: PhotoResult[] = [];
+  for (const result of settled) {
+    if (result.status === "fulfilled" && result.value) pushPhoto(photos, result.value);
+  }
+  return photos;
 }
 
 async function imageSearch(
   query: string,
 ): Promise<{ query: string; photos: PhotoResult[]; instruction: string }> {
-  const cleanedQuery = cleanImageQuery(query);
+  const { cleaned, variants } = queryVariants(query);
   const photos: PhotoResult[] = [];
-  const results = await Promise.allSettled([
-    googlePlacesImageSearch(cleanedQuery),
-    curatedImageSearch(cleanedQuery),
-    wikimediaCommonsImageSearch(cleanedQuery),
-    openverseImageSearch(cleanedQuery),
-  ]);
-  for (const result of results) {
-    if (result.status !== "fulfilled") continue;
-    for (const photo of result.value) pushPhoto(photos, photo);
+
+  // 1) Google Places first — best real-world coverage, tolerant of misspellings.
+  for (const variant of variants) {
+    const found = await googlePlacesImageSearch(variant).catch(() => []);
+    for (const photo of found) pushPhoto(photos, photo);
+    if (photos.length > 0) break;
+  }
+
+  // 2) Fall back to curated + open photo libraries across query variants.
+  if (photos.length === 0) {
+    for (const variant of variants) {
+      const results = await Promise.allSettled([
+        curatedImageSearch(variant),
+        wikipediaSearchPhoto(variant),
+        wikimediaCommonsImageSearch(variant),
+        openverseImageSearch(variant),
+      ]);
+      for (const result of results) {
+        if (result.status !== "fulfilled") continue;
+        for (const photo of result.value) pushPhoto(photos, photo);
+      }
+      if (photos.length > 0) break;
+    }
   }
 
   return {
-    query: cleanedQuery,
+    query: cleaned,
     photos: photos.slice(0, 1),
     instruction:
       photos.length > 0
-        ? `The UI displays one real sourced photograph matching “${cleanedQuery}”. Identify it by that corrected place name. Do not claim the photo was AI-generated.`
-        : `No sufficiently large, verified real photograph matching “${cleanedQuery}” was found. Say this clearly and do not generate or substitute an AI image.`,
+        ? `The UI displays one real sourced photograph matching “${cleaned}”. Identify it by that corrected place name. Do not claim the photo was AI-generated.`
+        : `No sufficiently large, verified real photograph matching “${cleaned}” was found. Say this clearly and do not generate or substitute an AI image.`,
   };
 }
+
 
 async function convertCurrency(amount: number, from: string, to: string) {
   const base = from.toUpperCase();
