@@ -846,10 +846,9 @@ export const Route = createFileRoute("/api/chat")({
         const forceLiveLookup = needsLiveLookup(latestQuery);
         const forceImageSearch = needsImageSearch(latestQuery);
         const result = streamText({
-          model: gateway("openai/gpt-5.6-terra"),
+          model: gateway("google/gemini-3-flash-preview"),
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
-          providerOptions: { lovable: { service_tier: "priority", reasoningEffort: "none" } },
           toolChoice: forceImageSearch
             ? { type: "tool", toolName: "image_search" }
             : forceLiveLookup
