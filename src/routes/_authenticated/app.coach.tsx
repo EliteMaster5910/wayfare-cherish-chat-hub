@@ -134,7 +134,7 @@ function CoachChat({
       }),
     [prefs],
   );
-  const { messages, sendMessage, status } = useChat({
+  const { messages, sendMessage, status, error } = useChat({
     messages: initial,
     transport,
   });
@@ -219,6 +219,12 @@ function CoachChat({
           {messages.map((m) => (
             <MessageBubble key={m.id} message={m} savedIds={savedIds.current} />
           ))}
+          {error && (
+            <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-foreground">
+              <p className="font-semibold">Wayfare coach is temporarily unavailable</p>
+              <p className="mt-1 text-muted-foreground">{error.message}</p>
+            </div>
+          )}
           {isLoading && (
             <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground shadow-sm backdrop-blur">
               <span className="relative inline-block h-2 w-2">
