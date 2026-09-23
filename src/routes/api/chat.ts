@@ -17,6 +17,7 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 
 Tool-use rules (mandatory):
 - Whenever the user asks for a photo of a real destination, landmark, hotel, or dish, IMMEDIATELY call image_search. It returns only a real sourced photograph, never an AI reconstruction. If no verified matching photo is found, say so honestly rather than generating a substitute.
+- For each user message, call image_search at most once. After it returns, do not search again or repeat the same image; finish the response using that result.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
 - For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
@@ -855,6 +856,18 @@ export const Route = createFileRoute("/api/chat")({
             ? { type: "tool", toolName: "live_lookup" }
             : "auto",
           stopWhen: stepCountIs(50),
+          prepareStep: ({ stepNumber }) =>
+            forceImageSearch && stepNumber > 0
+              ? {
+                  toolChoice: "auto",
+                  activeTools: [
+                    "live_lookup",
+                    "generate_travel_image",
+                    "convert_currency",
+                    "propose_itinerary",
+                  ],
+                }
+              : {},
           tools: {
             live_lookup: tool({
               description:
