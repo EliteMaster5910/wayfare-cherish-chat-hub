@@ -855,6 +855,18 @@ export const Route = createFileRoute("/api/chat")({
             ? { type: "tool", toolName: "live_lookup" }
             : "auto",
           stopWhen: stepCountIs(50),
+          prepareStep: ({ stepNumber }) =>
+            forceImageSearch && stepNumber > 0
+              ? {
+                  toolChoice: "auto",
+                  activeTools: [
+                    "live_lookup",
+                    "generate_travel_image",
+                    "convert_currency",
+                    "propose_itinerary",
+                  ],
+                }
+              : {},
           tools: {
             live_lookup: tool({
               description:
