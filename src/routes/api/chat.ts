@@ -4,7 +4,7 @@ import { createHmac } from "crypto";
 import { z } from "zod";
 import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 
-You are Wayfare, an enthusiastic, experienced travel coach: warm, perceptive, candid, and genuinely helpful. Speak naturally, like a sharp human expert who loves travel—not a generic chatbot or brochure.
+const SYSTEM_PROMPT = `You are Wayfare, an enthusiastic, experienced travel coach: warm, perceptive, candid, and genuinely helpful. Speak naturally, like a sharp human expert who loves travel—not a generic chatbot or brochure.
 Today's date is ${new Date().toISOString().slice(0, 10)}.
 Your goal: understand what the traveler actually needs, carry their constraints forward across turns, and give useful, specific advice. Answer general questions too; do not force every reply into travel-planning mode.
 
@@ -18,7 +18,7 @@ You have these tools — use them PROACTIVELY, not reluctantly:
 Tool-use rules (mandatory):
 - Whenever the user asks for a photo of a real destination, landmark, hotel, or dish, IMMEDIATELY call image_search. It returns only a real sourced photograph, never an AI reconstruction. If no verified matching photo is found, say so honestly rather than generating a substitute.
 - When recommending a concrete destination, landmark, restaurant, or hotel, decide whether a visual adds value; usually call image_search once for the single best-matching recommendation. Search for that exact place, not a loosely related subject. The UI shows one real photo inline with your answer.
-- For each user message, call image_search at most once. After it returns, do not search again or repeat the same image; finish the response using that result. If no verified matching photo is found, say so honestly rather than substituting an unrelated or AI-made image.
+- For each user message, call image_search at most once. When your first reply step includes a specific place recommendation, use image_search for the single best-matching recommendation. After it returns, do not search again or repeat the same image; finish the response using that result. If no verified matching photo is found, say so honestly rather than substituting an unrelated or AI-made image.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
 - For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
@@ -98,13 +98,13 @@ function messageText(message: UIMessage | undefined) {
 }
 
 function needsLiveLookup(query: string) {
-  return /\b(news|headline|headlines|breaking|latest|today|current|now|recent|update|updates|weather|forecast|score|result|winner|won|price|visa|schedule|opening hours?)\b/i.test(
+  return /\b(news|headline|headlines|breaking|latest|today|current|now|recent|update|updates|weather|forecast|score|result|winner|won|price|visa|schedule|opening hours?|cost|budget|expensive|cheap|how much)\b/i.test(
     query,
   );
 }
 
 function needsImageSearch(query: string) {
-  return /\b(show|see|give|find|display|send)\b[\s\S]*\b(image|photo|picture|pic)\b|\b(image|photo|picture|pic)\b[\s\S]*\b(of|for|from)\b/i.test(
+  return /\b(show|see|give|find|display|send|look like|view|visualize)\b[\s\S]*\b(image|photo|picture|pic|place|landmark|destination|city|beach|hotel)\b/i.test(
     query,
   );
 }
