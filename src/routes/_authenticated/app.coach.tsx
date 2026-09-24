@@ -39,6 +39,17 @@ type Itinerary = {
   pace?: string;
   budget?: string;
   summary?: string;
+  cost_breakdown?: {
+    currency: string;
+    basis: string;
+    accommodation: string;
+    food: string;
+    local_transport: string;
+    activities: string;
+    flights: string;
+    total_estimated: string;
+    notes: string;
+  };
   days: {
     title: string;
     activities: {
@@ -575,6 +586,26 @@ function ItineraryCard({
           <p className="mt-2 text-sm text-foreground/80">{itinerary.summary}</p>
         )}
       </div>
+      {itinerary.cost_breakdown && (
+        <section className="border-b border-border bg-muted/40 px-4 py-4" aria-label="Estimated trip budget">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h4 className="font-display text-base font-semibold">Estimated trip budget</h4>
+            <span className="text-xs text-muted-foreground">{itinerary.cost_breakdown.currency} · {itinerary.cost_breakdown.basis}</span>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <div><dt className="text-xs text-muted-foreground">Stay</dt><dd className="font-medium">{itinerary.cost_breakdown.accommodation}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Food</dt><dd className="font-medium">{itinerary.cost_breakdown.food}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Local transport</dt><dd className="font-medium">{itinerary.cost_breakdown.local_transport}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Activities</dt><dd className="font-medium">{itinerary.cost_breakdown.activities}</dd></div>
+            <div className="col-span-2"><dt className="text-xs text-muted-foreground">Flights</dt><dd className="font-medium">{itinerary.cost_breakdown.flights}</dd></div>
+          </dl>
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3">
+            <span className="text-sm font-semibold">Estimated total</span>
+            <span className="font-display text-lg font-bold">{itinerary.cost_breakdown.total_estimated}</span>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{itinerary.cost_breakdown.notes}</p>
+        </section>
+      )}
       <ol className="divide-y divide-border">
         {itinerary.days.map((d, i) => (
           <li key={i} className="p-4">
