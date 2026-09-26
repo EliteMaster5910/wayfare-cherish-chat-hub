@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { convertToModelMessages, streamText, tool, stepCountIs, type UIMessage } from "ai";
 import { createHmac } from "crypto";
 import { z } from "zod";
-import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
+import { createLovableResponsesProvider, withLovableRunId } from "@/lib/ai-gateway.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, an enthusiastic, experienced travel coach: warm, perceptive, candid, and genuinely helpful. Speak naturally, like a sharp human expert who loves travel—not a generic chatbot or brochure.
 Today's date is ${new Date().toISOString().slice(0, 10)}.
@@ -10,15 +10,15 @@ Your goal: understand what the traveler actually needs, carry their constraints 
 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
-- image_search: find ONE real, verified, high-resolution photograph of a place, landmark, palace, dish, restaurant, or hotel. Use proactively when your answer recommends a specific place and a photo would help the traveler picture it; do not wait for them to ask.
+- image_search: find a premium gallery of real, high-resolution photographs for destinations, landmarks, wildlife, and nature. Use proactively for destination recommendations and itineraries; do not wait for the traveler to ask.
 - generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- Whenever the user asks for a photo of a real destination, landmark, hotel, or dish, IMMEDIATELY call image_search. It returns only a real sourced photograph, never an AI reconstruction. If no verified matching photo is found, say so honestly rather than generating a substitute.
-- When recommending a concrete destination, landmark, restaurant, or hotel, decide whether a visual adds value; usually call image_search once for the single best-matching recommendation. Search for that exact place, not a loosely related subject. The UI shows one real photo inline with your answer.
-- For each user message, call image_search at most once. When your first reply step includes a specific place recommendation, use image_search for the single best-matching recommendation. After it returns, do not search again or repeat the same image; finish the response using that result. If no verified matching photo is found, say so honestly rather than substituting an unrelated or AI-made image.
+- Whenever the user asks about a real destination, itinerary, animal, nature subject, landmark, hotel, or dish, call image_search when visuals add value. It returns a varied gallery of real sourced photographs, never an AI reconstruction.
+- For itineraries and destination recommendations, call image_search once with a concise query naming the destination and its best-known tourist spots. For wildlife or nature, search the exact species or natural subject and prefer realistic editorial wildlife photography.
+- For each user message, call image_search at most once. After it returns, do not search again or repeat images. If no verified matching photographs are found, say so honestly rather than substituting unrelated or AI-made images.
 - If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
 - For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
@@ -104,9 +104,10 @@ function needsLiveLookup(query: string) {
 }
 
 function needsImageSearch(query: string) {
-  return /\b(show|see|give|find|display|send|look like|view|visualize)\b[\s\S]*\b(image|photo|picture|pic|place|landmark|destination|city|beach|hotel)\b/i.test(
-    query,
-  );
+  const explicitVisual = /\b(image|images|photo|photos|picture|pictures|gallery|show me|look like|see)\b/i.test(query);
+  const tripRequest = /\b(itinerary|plan|trip|visit|travel to|things to do|places to see|recommend)\b/i.test(query);
+  const natureSubject = /\b(whale|dolphin|shark|tiger|lion|elephant|leopard|bear|bird|wildlife|animal|nature|waterfall|forest|mountain|ocean|reef|national park)\b/i.test(query);
+  return explicitVisual || tripRequest || natureSubject;
 }
 
 async function googleNewsLookup(query: string): Promise<LiveLookupResult[]> {
@@ -442,6 +443,10 @@ const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
     match: /\b(taj mahal|agra)\b/i,
     titles: ["Taj Mahal", "Agra Fort", "Mehtab Bagh"],
   },
+  {
+    match: /\b(jaipur|pink city)\b/i,
+    titles: ["Hawa Mahal", "Amber Fort", "City Palace, Jaipur", "Jal Mahal", "Jantar Mantar, Jaipur", "Nahargarh Fort"],
+  },
 ];
 
 const SPELLING_FIXES: Array<[RegExp, string]> = [
@@ -635,8 +640,8 @@ async function wikimediaCommonsImageSearch(query: string): Promise<PhotoResult[]
   return photos;
 }
 
-/** Resolves a place through Google Places (handles typos + local landmarks) and returns its best photos. */
-async function googlePlacesImageSearch(query: string, limit = 3): Promise<PhotoResult[]> {
+/** Resolves places through Google Places and returns one strong image per distinct result. */
+async function googlePlacesImageSearch(query: string, limit = 6): Promise<PhotoResult[]> {
   const lovableApiKey = process.env.LOVABLE_API_KEY;
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
   if (!lovableApiKey || !mapsApiKey) return [];
@@ -651,7 +656,7 @@ async function googlePlacesImageSearch(query: string, limit = 3): Promise<PhotoR
         "Content-Type": "application/json",
         "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
       },
-      body: JSON.stringify({ textQuery: query, maxResultCount: 3 }),
+       body: JSON.stringify({ textQuery: query, maxResultCount: 8 }),
     },
   );
   if (!searchResponse.ok) return [];
@@ -662,14 +667,18 @@ async function googlePlacesImageSearch(query: string, limit = 3): Promise<PhotoR
       photos?: Array<{ name?: string; widthPx?: number; heightPx?: number; authorAttributions?: Array<{ displayName?: string }> }>;
     }>;
   };
-  const place = (searchData.places ?? []).find((p) => (p.photos ?? []).length > 0);
-  if (!place) return [];
-  const candidates = [...(place.photos ?? [])]
-    .sort((a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0))
-    .slice(0, limit);
+   const candidates = (searchData.places ?? [])
+     .filter((place) => (place.photos ?? []).length > 0)
+     .slice(0, limit)
+     .map((place) => ({
+       place,
+       photo: [...(place.photos ?? [])].sort(
+         (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
+       )[0],
+     }));
 
   const settled = await Promise.allSettled(
-    candidates.map(async (photo) => {
+     candidates.map(async ({ place, photo }) => {
       if (!photo.name) return null;
       const mediaResponse = await fetch(
         `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true`,
@@ -732,37 +741,42 @@ async function imageSearch(
   const { cleaned, variants } = queryVariants(query);
   const photos: PhotoResult[] = [];
 
-  // 1) Google Places first — best real-world coverage, tolerant of misspellings.
-  for (const variant of variants) {
-    const found = await googlePlacesImageSearch(variant).catch(() => []);
-    for (const photo of found) pushPhoto(photos, photo);
-    if (photos.length > 0) break;
+  const isWildlifeOrNature = /\b(whale|dolphin|shark|tiger|lion|elephant|leopard|bear|bird|wildlife|animal|nature|waterfall|forest|mountain|ocean|reef)\b/i.test(cleaned);
+  const searchQuery = isWildlifeOrNature
+    ? `${cleaned} wildlife nature photography`
+    : `${cleaned} top tourist attractions`;
+  const results = await Promise.allSettled([
+    isWildlifeOrNature ? Promise.resolve([]) : googlePlacesImageSearch(searchQuery),
+    curatedImageSearch(cleaned),
+    wikimediaCommonsImageSearch(searchQuery),
+    openverseImageSearch(searchQuery),
+  ]);
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const photo of result.value) pushPhoto(photos, photo);
   }
 
-  // 2) Fall back to curated + open photo libraries across query variants.
-  if (photos.length === 0) {
-    for (const variant of variants) {
-      const results = await Promise.allSettled([
-        curatedImageSearch(variant),
-        wikipediaSearchPhoto(variant),
+  if (photos.length < 4) {
+    for (const variant of variants.slice(0, 2)) {
+      const fallbacks = await Promise.allSettled([
         wikimediaCommonsImageSearch(variant),
         openverseImageSearch(variant),
       ]);
-      for (const result of results) {
+      for (const result of fallbacks) {
         if (result.status !== "fulfilled") continue;
         for (const photo of result.value) pushPhoto(photos, photo);
       }
-      if (photos.length > 0) break;
+      if (photos.length >= 6) break;
     }
   }
 
   return {
     query: cleaned,
-    photos: photos.slice(0, 1),
+    photos: photos.slice(0, 6),
     instruction:
       photos.length > 0
-        ? `The UI displays one real sourced photograph matching “${cleaned}”. Identify it by that corrected place name. Do not claim the photo was AI-generated.`
-        : `No sufficiently large, verified real photograph matching “${cleaned}” was found. Say this clearly and do not generate or substitute an AI image.`,
+        ? `The UI displays a gallery of ${Math.min(photos.length, 6)} real sourced photographs matching “${cleaned}”. Briefly connect the gallery to the recommendation and do not claim the photos were AI-generated.`
+        : `No sufficiently large real photographs matching “${cleaned}” were found. Say this clearly and do not generate or substitute an AI image.`,
   };
 }
 
@@ -839,7 +853,10 @@ export const Route = createFileRoute("/api/chat")({
           ? `\n\nUser preferences (use these to personalize):\n${JSON.stringify(body.preferences)}`
           : "";
 
-        const gateway = createLovableAiGatewayProvider(key);
+        const gateway = createLovableResponsesProvider(
+          key,
+          request.headers.get("X-Lovable-AIG-Run-ID") ?? undefined,
+        );
         const latestUserMessage = [...body.messages]
           .reverse()
           .find((message) => message.role === "user");
@@ -847,7 +864,7 @@ export const Route = createFileRoute("/api/chat")({
         const forceLiveLookup = needsLiveLookup(latestQuery);
         const forceImageSearch = needsImageSearch(latestQuery);
         const result = streamText({
-          model: gateway("google/gemini-3-flash-preview"),
+          model: gateway.model,
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           toolChoice: forceImageSearch
@@ -855,7 +872,17 @@ export const Route = createFileRoute("/api/chat")({
             : forceLiveLookup
             ? { type: "tool", toolName: "live_lookup" }
             : "auto",
-          stopWhen: stepCountIs(50),
+          stopWhen: stepCountIs(8),
+          abortSignal: request.signal,
+          providerOptions: {
+            openai: {
+              forceReasoning: true,
+              reasoningEffort: "medium",
+              reasoningSummary: "auto",
+              store: false,
+              include: ["reasoning.encrypted_content"],
+            },
+          },
           prepareStep: ({ stepNumber }) =>
             stepNumber > 0
               ? {
@@ -881,12 +908,12 @@ export const Route = createFileRoute("/api/chat")({
             }),
             image_search: tool({
               description:
-                "Find one real, sourced, high-resolution photograph of a specific place, landmark, palace, dish, hotel, or region. Correct obvious spelling errors in the query. Never returns an AI-generated substitute.",
+                "Find a varied gallery of up to six real, sourced, high-resolution photographs for a destination, itinerary, landmark, wildlife species, animal, or natural subject. Correct obvious spelling errors. Never returns AI-generated substitutes.",
               inputSchema: z.object({
                 query: z
                   .string()
                   .describe(
-                    "What to find photos of, e.g. 'Santorini Oia sunset', 'Taj Mahal', 'ramen Tokyo'.",
+                    "A concise visual search naming the exact destination and its tourist spots, or the exact animal/nature subject, e.g. 'Jaipur Hawa Mahal Amber Fort City Palace' or 'blue whale underwater'.",
                   ),
               }),
               execute: async ({ query }) => imageSearch(query),
@@ -975,8 +1002,9 @@ export const Route = createFileRoute("/api/chat")({
           },
         });
 
-        return result.toUIMessageStreamResponse({
+        const response = result.toUIMessageStreamResponse({
           originalMessages: body.messages,
+          sendReasoning: true,
           onError: (error) => {
             const message = error instanceof Error ? error.message : String(error);
             if (/payment required|402|insufficient/i.test(message)) {
@@ -988,6 +1016,7 @@ export const Route = createFileRoute("/api/chat")({
             return `Coach error: ${message}`;
           },
         });
+        return withLovableRunId(response, gateway);
 
       },
     },
