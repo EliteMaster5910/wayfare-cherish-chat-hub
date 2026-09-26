@@ -356,7 +356,7 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
             return <PhotoUnavailable key={i} query={output.query} />;
           }
           if (!output?.photos?.length) return null;
-          return <PhotoGrid key={i} photos={output.photos.slice(0, 1)} />;
+          return <PhotoGrid key={i} photos={output.photos.slice(0, 6)} />;
         }
         return null;
       })}
@@ -407,32 +407,35 @@ function GeneratedImageCard({ output }: { output?: GeneratedImageOutput }) {
 }
 
 function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]> }) {
-  const photo = photos[0];
-  if (!photo) return null;
+  const gallery = photos.slice(0, 6);
+  if (!gallery.length) return null;
 
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-lg">
       <div className="flex items-center justify-between border-b border-border bg-sand px-4 py-3">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
           <Camera className="h-4 w-4 text-accent-foreground" />
-          Verified HD photograph
+          Real photo gallery
         </span>
-        <span className="text-[11px] text-muted-foreground">Shown inside chat</span>
+        <span className="text-[11px] text-muted-foreground">{gallery.length} photographs</span>
       </div>
-      <div className="p-2">
-        <figure className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <OpenableTravelImage
-            src={photo.url}
-            alt={photo.title}
-            overlay
-          />
-          <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent p-4 pt-12">
-            <p className="line-clamp-2 text-sm font-semibold text-background">{photo.title}</p>
-            {photo.credit && (
-              <p className="mt-1 line-clamp-1 text-[11px] text-background/85">{photo.credit}</p>
-            )}
-          </figcaption>
-        </figure>
+      <div className="grid auto-rows-[9.5rem] grid-cols-2 gap-1.5 p-1.5 sm:auto-rows-[12rem] sm:grid-cols-3">
+        {gallery.map((photo, index) => (
+          <figure
+            key={`${photo.url}-${index}`}
+            className={`relative min-w-0 overflow-hidden rounded-xl bg-muted ${
+              index === 0 && gallery.length > 2 ? "col-span-2 row-span-2" : ""
+            }`}
+          >
+            <OpenableTravelImage src={photo.url} alt={photo.title} overlay compact />
+            <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/90 via-foreground/60 to-transparent p-3 pt-10">
+              <p className="line-clamp-2 text-xs font-semibold text-background sm:text-sm">{photo.title}</p>
+              {photo.credit && (
+                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>
+              )}
+            </figcaption>
+          </figure>
+        ))}
       </div>
     </div>
   );
@@ -442,10 +445,12 @@ function OpenableTravelImage({
   src,
   alt,
   overlay = false,
+  compact = false,
 }: {
   src: string;
   alt: string;
   overlay?: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -461,7 +466,7 @@ function OpenableTravelImage({
 
   return (
     <>
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+      <div className={`relative w-full overflow-hidden bg-muted ${compact ? "h-full" : "aspect-[4/3]"}`}>
         {loading && !failed && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-muted text-sm text-muted-foreground">
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
@@ -481,7 +486,7 @@ function OpenableTravelImage({
             key={imageSrc}
             src={imageSrc}
             alt={alt}
-            loading="eager"
+            loading={compact ? "lazy" : "eager"}
             onLoad={() => setLoading(false)}
             onError={() => {
               setLoading(false);
@@ -498,7 +503,7 @@ function OpenableTravelImage({
             aria-label={`Open ${alt}`}
             title="Open image"
             onClick={() => setOpen(true)}
-            className="absolute right-3 top-3 rounded-full bg-card/90 shadow-lg backdrop-blur"
+            className="absolute right-2 top-2 rounded-full bg-card/90 shadow-lg backdrop-blur"
           >
             <Expand />
           </Button>
