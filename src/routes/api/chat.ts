@@ -855,11 +855,42 @@ function buildGeneratedImageUrl(prompt: string, apiKey: string) {
   return `/api/travel-image?${params.toString()}`;
 }
 
+/** Architectural + thematic hints so a named landmark renders as itself, not generic scenery. */
+const LANDMARK_PROMPT_HINTS: Array<{ match: RegExp; hint: string }> = [
+  {
+    match: /\biskcon\b[\s\S]*\bkanpur\b|\bkanpur\b[\s\S]*\biskcon\b/i,
+    hint: "the ISKCON Kanpur temple (Sri Sri Radha Madhav Mandir) — a grand modern white marble Hindu temple with ornate carved shikharas, domed pavilions, arched colonnades, and a serene courtyard; devotional Vaishnava deity themes of Radha and Krishna, brass lamps and marigold garlands at the entrance",
+  },
+  {
+    match: /\biskcon\b/i,
+    hint: "a grand ISKCON Hare Krishna temple — ornate white marble shikharas, domed pavilions, arched colonnades, carved sandstone details, devotional Radha-Krishna deity themes, marigold garlands and brass lamps",
+  },
+  {
+    match: /\b(temple|mandir)\b/i,
+    hint: "an authentic Hindu temple with intricately carved shikhara towers, stone sculptures of deities, ornate entrance gopuram, oil lamps and flower offerings",
+  },
+  {
+    match: /\b(mosque|masjid)\b/i,
+    hint: "an authentic mosque with grand domes, slender minarets, intricate arabesque tilework and calligraphy, marble courtyard",
+  },
+  {
+    match: /\b(fort|qila|palace|mahal)\b/i,
+    hint: "the actual historic structure with its distinctive ramparts, carved balconies, courtyards and period architecture, true to its real appearance",
+  },
+  {
+    match: /\b(church|cathedral|basilica)\b/i,
+    hint: "the actual church with its distinctive facade, spires, stained glass and period architecture, true to its real appearance",
+  },
+];
+
 function makeTravelImagePrompt(input: string) {
+  const landmarkHint = LANDMARK_PROMPT_HINTS.find((entry) => entry.match.test(input))?.hint;
   return [
-    "Photorealistic accurate luxury travel magazine image",
-    input,
-    "specific recognizable real-world architecture or landscape if named, correct geography, beautiful natural light, rich colors, inviting atmosphere, high detail, no wrong landmarks, no unrelated people, no portrait, no selfie, no text, no watermark, no logo",
+    "Highly detailed, realistic cinematic photograph, 8k, photorealistic, shot on a full-frame DSLR with a 35mm lens, natural depth of field",
+    landmarkHint
+      ? `${input} — depict exactly this: ${landmarkHint}`
+      : input,
+    "the scene must look like a real-world travel photograph a professional photographer actually captured at this exact location — never abstract art, never a generic garden or fantasy scenery; accurate recognizable architecture or landscape when a place is named, correct geography, golden natural light, rich true-to-life colors, crisp textures, inviting atmosphere, no wrong landmarks, no unrelated people, no portrait, no selfie, no text, no watermark, no logo",
   ].join(", ");
 }
 
