@@ -447,6 +447,10 @@ const CURATED_PHOTO_SETS: Array<{ match: RegExp; titles: string[] }> = [
     match: /\b(jaipur|pink city)\b/i,
     titles: ["Hawa Mahal", "Amber Fort", "City Palace, Jaipur", "Jal Mahal", "Jantar Mantar, Jaipur", "Nahargarh Fort"],
   },
+  {
+    match: /\biskcon\b[\s\S]*\bkanpur\b|\bkanpur\b[\s\S]*\biskcon\b/i,
+    titles: ["ISKCON Kanpur"],
+  },
 ];
 
 const SPELLING_FIXES: Array<[RegExp, string]> = [
