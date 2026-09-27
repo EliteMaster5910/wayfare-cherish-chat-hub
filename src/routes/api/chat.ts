@@ -742,12 +742,18 @@ async function imageSearch(
   const photos: PhotoResult[] = [];
 
   const isWildlifeOrNature = /\b(whale|dolphin|shark|tiger|lion|elephant|leopard|bear|bird|wildlife|animal|nature|waterfall|forest|mountain|ocean|reef)\b/i.test(cleaned);
+  // A specific named place (temple, fort, hotel...) must be searched by its exact
+  // name — appending "top tourist attractions" dilutes it into unrelated photos.
+  const isBroadAsk = /\b(trip|itinerary|days?|tour|attractions|places to visit|things to do|best places|visit in)\b/i.test(cleaned);
   const searchQuery = isWildlifeOrNature
     ? `${cleaned} wildlife nature photography`
-    : `${cleaned} top tourist attractions`;
+    : isBroadAsk
+      ? `${cleaned} top tourist attractions`
+      : cleaned;
   const results = await Promise.allSettled([
     isWildlifeOrNature ? Promise.resolve([]) : googlePlacesImageSearch(searchQuery),
     curatedImageSearch(cleaned),
+    wikipediaSearchPhoto(cleaned),
     wikimediaCommonsImageSearch(searchQuery),
     openverseImageSearch(searchQuery),
   ]);
@@ -759,6 +765,7 @@ async function imageSearch(
   if (photos.length < 4) {
     for (const variant of variants.slice(0, 2)) {
       const fallbacks = await Promise.allSettled([
+        wikipediaSearchPhoto(variant),
         wikimediaCommonsImageSearch(variant),
         openverseImageSearch(variant),
       ]);
@@ -767,6 +774,23 @@ async function imageSearch(
         for (const photo of result.value) pushPhoto(photos, photo);
       }
       if (photos.length >= 6) break;
+    }
+  }
+
+  // Relevance gate: for a specific place, drop photos whose title shares no
+  // meaningful word with the request — better fewer photos than wrong ones.
+  if (!isBroadAsk && !isWildlifeOrNature && photos.length > 1) {
+    const tokens = cleaned
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length > 3);
+    const relevant = photos.filter((p) => {
+      const title = p.title.toLowerCase();
+      return tokens.some((t) => title.includes(t));
+    });
+    if (relevant.length > 0) {
+      photos.length = 0;
+      photos.push(...relevant);
     }
   }
 
