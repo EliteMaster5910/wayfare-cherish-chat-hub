@@ -10,4 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Use OpenAI Responses through Lovable AI Gateway for the travel coach, because the default reasoning model and tool continuation require that protocol.
-- Real-place, wildlife, and nature visuals use sourced multi-photo galleries; AI-generated images are reserved for explicit creation requests to avoid misleading travelers.
+- All coach visuals use the shared real-photo resolver; AI-generated imagery is disabled to prevent inaccurate landmarks and wildlife.

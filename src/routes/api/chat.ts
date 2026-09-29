@@ -3,6 +3,7 @@ import { convertToModelMessages, streamText, tool, stepCountIs, type UIMessage }
 import { createHmac } from "crypto";
 import { z } from "zod";
 import { createLovableResponsesProvider, withLovableRunId } from "@/lib/ai-gateway.server";
+import { getPlaceImages } from "@/lib/place-images.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, an enthusiastic, experienced travel coach: warm, perceptive, candid, and genuinely helpful. Speak naturally, like a sharp human expert who loves travel—not a generic chatbot or brochure.
 Today's date is ${new Date().toISOString().slice(0, 10)}.
@@ -10,16 +11,15 @@ Your goal: understand what the traveler actually needs, carry their constraints 
 
 You have these tools — use them PROACTIVELY, not reluctantly:
 - live_lookup: web search for recent facts, news, sports results, prices, schedules, visas, opening hours, weather, or anything that may have changed.
-- image_search: find a premium gallery of real, high-resolution photographs for destinations, landmarks, wildlife, and nature. Use proactively for destination recommendations and itineraries; do not wait for the traveler to ask.
-- generate_travel_image: create a NEW AI-generated travel image when the user asks to generate/create/make an image, picture, wallpaper, postcard, scene, or visualization.
+- get_place_image: resolve verified real photographs for exact destinations, landmarks, wildlife, and nature. Use proactively for destination recommendations and itineraries; do not wait for the traveler to ask.
 - convert_currency: convert between world currencies at live rates.
 - propose_itinerary: return a full day-by-day plan whenever the user wants a trip planned.
 
 Tool-use rules (mandatory):
-- Whenever the user asks about a real destination, itinerary, animal, nature subject, landmark, hotel, or dish, call image_search when visuals add value. It returns a varied gallery of real sourced photographs, never an AI reconstruction.
-- For itineraries and destination recommendations, call image_search once with a concise query naming the destination and its best-known tourist spots. For wildlife or nature, search the exact species or natural subject and prefer realistic editorial wildlife photography.
-- For each user message, call image_search at most once. After it returns, do not search again or repeat images. If no verified matching photographs are found, say so honestly rather than substituting unrelated or AI-made images.
-- If the user says "generate/create/make an image/picture/wallpaper/postcard", call generate_travel_image immediately.
+- For any image request, extract only the core entity and call get_place_image. Examples: “Show me ISKCON Temple in Kanpur” → locationName “ISKCON Temple Kanpur”, country “India”; “show me a blue whale” → locationName “Blue whale”.
+- Never invent, guess, write, or embed an image URL. Only the get_place_image tool may provide image URLs to the UI.
+- Call get_place_image at most once per user message. Its exact, broad, and guaranteed fallback tiers are authoritative. Never call another tool to find or create an image after it returns.
+- Never claim that a broad or scenic fallback depicts the requested landmark. Never use AI-generated images for places, attractions, animals, wildlife, or nature.
 - For ANY question about news, headlines, current events, sports, prices, schedules, weather, visas, opening hours, or anything after your training cutoff, call live_lookup FIRST, then answer with linked citations. Never say an event hasn't happened — verify it.
 - For news/headline requests, include the country or topic plus "latest news headlines today" in the lookup query. Report the lookup time, publication date, and named publisher. Prefer several independent current sources; never use Wikipedia as a news source.
 - Treat breaking stories as developing: separate confirmed facts from claims and never present an old article as today's update.
@@ -927,7 +927,7 @@ export const Route = createFileRoute("/api/chat")({
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           toolChoice: forceImageSearch
-            ? { type: "tool", toolName: "image_search" }
+            ? { type: "tool", toolName: "get_place_image" }
             : forceLiveLookup
             ? { type: "tool", toolName: "live_lookup" }
             : "auto",
@@ -948,7 +948,6 @@ export const Route = createFileRoute("/api/chat")({
                   toolChoice: "auto",
                   activeTools: [
                     "live_lookup",
-                    "generate_travel_image",
                     "convert_currency",
                     "propose_itinerary",
                   ],
@@ -965,37 +964,27 @@ export const Route = createFileRoute("/api/chat")({
               }),
               execute: async ({ query }) => liveLookup(query),
             }),
-            image_search: tool({
+            get_place_image: tool({
               description:
-                "Find a varied gallery of up to six real, sourced, high-resolution photographs for a destination, itinerary, landmark, wildlife species, animal, or natural subject. Correct obvious spelling errors. Never returns AI-generated substitutes.",
+                "Resolve real, sourced photographs through strict exact-match, broader-scope, and guaranteed scenic fallback tiers. This is the only tool allowed to provide image URLs.",
               inputSchema: z.object({
-                query: z
+                locationName: z
                   .string()
                   .describe(
-                    "A concise visual search naming the exact destination and its tourist spots, or the exact animal/nature subject, e.g. 'Jaipur Hawa Mahal Amber Fort City Palace' or 'blue whale underwater'.",
+                    "Only the core place, attraction, animal, or nature entity, e.g. 'ISKCON Temple Kanpur' or 'Blue whale'.",
                   ),
+                country: z.string().optional().describe("Country when known, e.g. 'India'."),
               }),
-              execute: async ({ query }) => imageSearch(query),
-            }),
-            generate_travel_image: tool({
-              description:
-                "Generate a brand-new AI travel image for a destination, landmark, mood, itinerary cover, postcard, or visual scene. Use this whenever the user asks to generate/create/make an image or picture.",
-              inputSchema: z.object({
-                prompt: z
-                  .string()
-                  .describe(
-                    "A detailed visual prompt for the travel image, e.g. 'a cinematic golden-hour view of Santorini cliffs with blue domes and the Aegean sea'.",
-                  ),
-                caption: z.string().optional().describe("Short caption for the generated image."),
-              }),
-              execute: async ({ prompt, caption }) => {
-                const imagePrompt = makeTravelImagePrompt(prompt);
+              execute: async ({ locationName, country }) => {
+                const photos = await getPlaceImages(locationName, country);
                 return {
-                  image_url: buildGeneratedImageUrl(imagePrompt, key),
-                  caption: caption ?? "Generated travel image",
-                  prompt: imagePrompt,
-                  instruction:
-                    "The UI will display this generated image. In the text reply, keep it short: one line caption plus 2-3 helpful bullets.",
+                  query: [locationName, country].filter(Boolean).join(", "),
+                  photos,
+                  instruction: photos[0]?.matchLevel === "fallback"
+                    ? "The UI shows a clearly labeled scenic fallback, not the requested landmark. State that an exact photo could not be verified."
+                    : photos[0]?.matchLevel === "broad"
+                      ? "The UI shows broader destination scenery. Do not claim it depicts the exact requested landmark."
+                      : "The UI shows verified real photographs matching the requested entity. Briefly identify the subject without printing any URL.",
                 };
               },
             }),
