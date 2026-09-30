@@ -10,6 +10,14 @@ const INTEREST_POOL = [
 ];
 
 export const Route = createFileRoute("/_authenticated/app/profile")({
+  head: () => ({ meta: [
+    { title: "Travel preferences | Wayfare AI" },
+    { name: "description", content: "Manage the travel preferences Wayfare uses to personalize recommendations." },
+    { property: "og:title", content: "Travel preferences | Wayfare AI" },
+    { property: "og:description", content: "Manage the travel preferences Wayfare uses to personalize recommendations." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
   component: Profile,
 });
 
