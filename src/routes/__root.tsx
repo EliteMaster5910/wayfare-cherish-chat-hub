@@ -11,7 +11,6 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 
 
@@ -32,17 +31,16 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="font-display text-2xl text-foreground">Something went sideways</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
         <button
           onClick={() => {
             router.invalidate();
@@ -69,14 +67,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Wayfare AI is your personal travel coach. Describe how you want to feel, get a tailored day-by-day itinerary in minutes.",
       },
       { property: "og:title", content: "Wayfare AI — your personal travel coach" },
-      { property: "og:description", content: "Build custom mobile applications with a no-code, drag-and-drop interface." },
+      { property: "og:description", content: "Wayfare AI is your personal travel coach. Describe how you want to feel, get a tailored day-by-day itinerary in minutes." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Wayfare AI — your personal travel coach" },
-      { name: "description", content: "Build custom mobile applications with a no-code, drag-and-drop interface." },
-      { name: "twitter:description", content: "Build custom mobile applications with a no-code, drag-and-drop interface." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/c6d56cb2-2d60-4396-a0ca-5306ff6d81e6/id-preview-d76cdcb7--4828f8dd-417d-491c-96bb-79c7b8ae6645.lovable.app-1782559566039.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/c6d56cb2-2d60-4396-a0ca-5306ff6d81e6/id-preview-d76cdcb7--4828f8dd-417d-491c-96bb-79c7b8ae6645.lovable.app-1782559566039.png" },
+      { name: "twitter:description", content: "Wayfare AI is your personal travel coach. Describe how you want to feel, get a tailored day-by-day itinerary in minutes." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
