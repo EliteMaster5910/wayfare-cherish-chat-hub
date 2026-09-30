@@ -21,6 +21,14 @@ const INTERESTS = [
 ];
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
+  head: () => ({ meta: [
+    { title: "Set your travel style | Wayfare AI" },
+    { name: "description", content: "Share your travel interests so Wayfare can tailor destinations and itineraries to you." },
+    { property: "og:title", content: "Set your travel style | Wayfare AI" },
+    { property: "og:description", content: "Share your travel interests so Wayfare can tailor destinations and itineraries to you." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
   component: Onboarding,
 });
 

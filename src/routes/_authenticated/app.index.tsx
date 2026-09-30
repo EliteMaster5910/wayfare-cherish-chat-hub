@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { ResolvedPlacePhoto } from "@/components/real-place-photo";
 import logo from "@/assets/wayfare-logo.png";
 import norwayImg from "@/assets/norway.jpg";
 import scotlandImg from "@/assets/scotland.jpg";
@@ -59,6 +60,16 @@ const DESTINATIONS = [
 
 
 export const Route = createFileRoute("/_authenticated/app/")({
+  head: () => ({
+    meta: [
+      { title: "Explore real destinations | Wayfare AI" },
+      { name: "description", content: "Discover destinations with real travel photographs and personalized trip ideas." },
+      { property: "og:title", content: "Explore real destinations | Wayfare AI" },
+      { property: "og:description", content: "Discover destinations with real travel photographs and personalized trip ideas." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Explore,
 });
 
@@ -141,11 +152,11 @@ function Explore() {
                 className="group flex flex-col gap-2"
               >
                 <div className="aspect-[4/5] overflow-hidden rounded-[28px] border-2 border-white shadow-lg">
-                  <img
-                    src={d.img}
-                    alt={d.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  <ResolvedPlacePhoto
+                    locationName={d.name}
+                    country={d.name}
+                    backupSrc={d.img}
+                    className="transition duration-500 group-hover:scale-105"
                   />
                 </div>
                 <div className="px-1">
