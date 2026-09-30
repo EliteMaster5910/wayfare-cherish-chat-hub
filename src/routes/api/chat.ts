@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { convertToModelMessages, streamText, tool, stepCountIs, type UIMessage } from "ai";
-import { createHmac } from "crypto";
 import { z } from "zod";
-import { createLovableResponsesProvider, withLovableRunId } from "@/lib/ai-gateway.server";
+import { createCoachProvider } from "@/lib/ai-gateway.server";
 import { getPlaceImages } from "@/lib/place-images.server";
 
 const SYSTEM_PROMPT = `You are Wayfare, a premium travel coach: warm, lively, perceptive, and deeply knowledgeable. Speak with the natural ease of an experienced traveler who listens closely—never robotic, childish, salesy, or like a travel brochure. Be enthusiastic without overdoing exclamation marks; use vivid detail only when it helps the traveler picture a real experience.
@@ -26,6 +25,13 @@ Tool-use rules (mandatory):
 - For money in another currency, call convert_currency and quote the rate.
 - Never claim an event has not happened just because your training data is old — always verify with live_lookup.
 - If a tool returns nothing useful, say so honestly and don't fabricate.
+
+Image handling (mandatory):
+- Real-world landmarks, places, and cities are never AI-generated or fabricated here. The traveler only ever sees verified real photographs, rendered by the UI through the get_place_image tool with per-photo credits.
+- Never write, embed, or invent an image URL in any format, including markdown image syntax like ![alt](url) — such URLs would render broken. The UI builds the gallery from the get_place_image result alone.
+- Introduce the gallery naturally in conversation and name the exact place depicted (e.g. "Here is a real, verified view of the Colosseum in Rome to give you a sense of its scale:") with the matching recommendation right next to it, never as a detached image dump.
+- Only say a photo depicts the requested landmark when the tool reported exact matches. If it reported broad or fallback results, state plainly that an exact photo of that specific spot could not be verified — an honest "not verified" always beats a wrong image.
+- If no verified photo exists, say so gracefully; never substitute AI-generated imagery, mislabeled scenery, or broken markdown. For general subjects (food, beaches, packing scenes), still use get_place_image with a short, vivid, specific phrase.
 
 Response style:
 - Sound attentive and human: respond directly to what the traveler asked, acknowledge their priorities naturally, and make confident recommendations with a brief reason. Avoid canned greetings, filler, generic praise, robotic transitions, and repeated closing questions.
@@ -647,23 +653,18 @@ async function wikimediaCommonsImageSearch(query: string): Promise<PhotoResult[]
 
 /** Resolves places through Google Places and returns one strong image per distinct result. */
 async function googlePlacesImageSearch(query: string, limit = 6): Promise<PhotoResult[]> {
-  const lovableApiKey = process.env.LOVABLE_API_KEY;
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
-  if (!lovableApiKey || !mapsApiKey) return [];
+  if (!mapsApiKey) return [];
 
-  const searchResponse = await fetch(
-    "https://connector-gateway.lovable.dev/google_maps/places/v1/places:searchText",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${lovableApiKey}`,
-        "X-Connection-Api-Key": mapsApiKey,
-        "Content-Type": "application/json",
-        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
-      },
-       body: JSON.stringify({ textQuery: query, maxResultCount: 8 }),
+  const searchResponse = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: {
+      "X-Goog-Api-Key": mapsApiKey,
+      "Content-Type": "application/json",
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.photos",
     },
-  );
+    body: JSON.stringify({ textQuery: query, maxResultCount: 8 }),
+  });
   if (!searchResponse.ok) return [];
   const searchData = (await searchResponse.json()) as {
     places?: Array<{
@@ -672,27 +673,21 @@ async function googlePlacesImageSearch(query: string, limit = 6): Promise<PhotoR
       photos?: Array<{ name?: string; widthPx?: number; heightPx?: number; authorAttributions?: Array<{ displayName?: string }> }>;
     }>;
   };
-   const candidates = (searchData.places ?? [])
-     .filter((place) => (place.photos ?? []).length > 0)
-     .slice(0, limit)
-     .map((place) => ({
-       place,
-       photo: [...(place.photos ?? [])].sort(
-         (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
-       )[0],
-     }));
+  const candidates = (searchData.places ?? [])
+    .filter((place) => (place.photos ?? []).length > 0)
+    .slice(0, limit)
+    .map((place) => ({
+      place,
+      photo: [...(place.photos ?? [])].sort(
+        (a, b) => (b.widthPx ?? 0) * (b.heightPx ?? 0) - (a.widthPx ?? 0) * (a.heightPx ?? 0),
+      )[0],
+    }));
 
   const settled = await Promise.allSettled(
-     candidates.map(async ({ place, photo }) => {
+    candidates.map(async ({ place, photo }) => {
       if (!photo.name) return null;
       const mediaResponse = await fetch(
-        `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true`,
-        {
-          headers: {
-            Authorization: `Bearer ${lovableApiKey}`,
-            "X-Connection-Api-Key": mapsApiKey,
-          },
-        },
+        `https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true&key=${encodeURIComponent(mapsApiKey)}`,
       );
       if (!mediaResponse.ok) return null;
       const media = (await mediaResponse.json()) as { photoUri?: string };
@@ -844,57 +839,6 @@ async function convertCurrency(amount: number, from: string, to: string) {
   }
 }
 
-function signTravelImagePrompt(prompt: string, apiKey: string) {
-  return createHmac("sha256", apiKey).update(prompt).digest("hex").slice(0, 40);
-}
-
-function buildGeneratedImageUrl(prompt: string, apiKey: string) {
-  const params = new URLSearchParams({
-    prompt,
-    sig: signTravelImagePrompt(prompt, apiKey),
-  });
-  return `/api/travel-image?${params.toString()}`;
-}
-
-/** Architectural + thematic hints so a named landmark renders as itself, not generic scenery. */
-const LANDMARK_PROMPT_HINTS: Array<{ match: RegExp; hint: string }> = [
-  {
-    match: /\biskcon\b[\s\S]*\bkanpur\b|\bkanpur\b[\s\S]*\biskcon\b/i,
-    hint: "the ISKCON Kanpur temple (Sri Sri Radha Madhav Mandir) — a grand modern white marble Hindu temple with ornate carved shikharas, domed pavilions, arched colonnades, and a serene courtyard; devotional Vaishnava deity themes of Radha and Krishna, brass lamps and marigold garlands at the entrance",
-  },
-  {
-    match: /\biskcon\b/i,
-    hint: "a grand ISKCON Hare Krishna temple — ornate white marble shikharas, domed pavilions, arched colonnades, carved sandstone details, devotional Radha-Krishna deity themes, marigold garlands and brass lamps",
-  },
-  {
-    match: /\b(temple|mandir)\b/i,
-    hint: "an authentic Hindu temple with intricately carved shikhara towers, stone sculptures of deities, ornate entrance gopuram, oil lamps and flower offerings",
-  },
-  {
-    match: /\b(mosque|masjid)\b/i,
-    hint: "an authentic mosque with grand domes, slender minarets, intricate arabesque tilework and calligraphy, marble courtyard",
-  },
-  {
-    match: /\b(fort|qila|palace|mahal)\b/i,
-    hint: "the actual historic structure with its distinctive ramparts, carved balconies, courtyards and period architecture, true to its real appearance",
-  },
-  {
-    match: /\b(church|cathedral|basilica)\b/i,
-    hint: "the actual church with its distinctive facade, spires, stained glass and period architecture, true to its real appearance",
-  },
-];
-
-function makeTravelImagePrompt(input: string) {
-  const landmarkHint = LANDMARK_PROMPT_HINTS.find((entry) => entry.match.test(input))?.hint;
-  return [
-    "Highly detailed, realistic cinematic photograph, 8k, photorealistic, shot on a full-frame DSLR with a 35mm lens, natural depth of field",
-    landmarkHint
-      ? `${input} — depict exactly this: ${landmarkHint}`
-      : input,
-    "the scene must look like a real-world travel photograph a professional photographer actually captured at this exact location — never abstract art, never a generic garden or fantasy scenery; accurate recognizable architecture or landscape when a place is named, correct geography, golden natural light, rich true-to-life colors, crisp textures, inviting atmosphere, no wrong landmarks, no unrelated people, no portrait, no selfie, no text, no watermark, no logo",
-  ].join(", ");
-}
-
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
@@ -906,17 +850,14 @@ export const Route = createFileRoute("/api/chat")({
         if (!Array.isArray(body.messages)) {
           return new Response("messages required", { status: 400 });
         }
-        const key = process.env.LOVABLE_API_KEY;
-        if (!key) return new Response("Missing LOVABLE_API_KEY", { status: 500 });
+        const apiKey = process.env.OPENAI_API_KEY;
+        if (!apiKey) return new Response("Missing OPENAI_API_KEY", { status: 500 });
 
         const prefs = body.preferences
           ? `\n\nUser preferences (use these to personalize):\n${JSON.stringify(body.preferences)}`
           : "";
 
-        const gateway = createLovableResponsesProvider(
-          key,
-          request.headers.get("X-Lovable-AIG-Run-ID") ?? undefined,
-        );
+        const coach = createCoachProvider(apiKey);
         const latestUserMessage = [...body.messages]
           .reverse()
           .find((message) => message.role === "user");
@@ -924,7 +865,7 @@ export const Route = createFileRoute("/api/chat")({
         const forceLiveLookup = needsLiveLookup(latestQuery);
         const forceImageSearch = needsImageSearch(latestQuery);
         const result = streamText({
-          model: gateway.model,
+          model: coach.model,
           system: SYSTEM_PROMPT + prefs,
           messages: await convertToModelMessages(body.messages),
           toolChoice: forceImageSearch
@@ -967,12 +908,12 @@ export const Route = createFileRoute("/api/chat")({
             }),
             get_place_image: tool({
               description:
-                "Resolve real, sourced photographs through strict exact-match, broader-scope, and guaranteed scenic fallback tiers. This is the only tool allowed to provide image URLs.",
+                "Resolve real, sourced photographs through strict exact-match, broader-scope, and guaranteed scenic fallback tiers — for named landmarks, places, wildlife, nature, and general travel subjects like food, beaches, or packing scenes. This is the only tool allowed to provide image URLs to the UI.",
               inputSchema: z.object({
                 locationName: z
                   .string()
                   .describe(
-                    "Only the core place, attraction, animal, or nature entity, e.g. 'ISKCON Temple Kanpur' or 'Blue whale'.",
+                    "The core subject only, as specific as possible with place and city, e.g. 'ISKCON Temple Kanpur', 'Eiffel Tower Paris', 'Blue whale', or a short vivid phrase for a general subject like 'cozy suitcase packed for a beach trip'.",
                   ),
                 country: z.string().optional().describe("Country when known, e.g. 'India'."),
               }),
@@ -1056,8 +997,8 @@ export const Route = createFileRoute("/api/chat")({
           sendReasoning: true,
           onError: (error) => {
             const message = error instanceof Error ? error.message : String(error);
-            if (/payment required|402|insufficient/i.test(message)) {
-              return "The AI workspace has run out of AI credits, so the coach can't reply right now. Add credits and try again.";
+            if (/payment required|402|insufficient|quota|billing/i.test(message)) {
+              return "The AI service is temporarily unavailable (quota or billing issue). Check your OpenAI account and try again.";
             }
             if (/rate limit|429/i.test(message)) {
               return "The coach is being rate limited right now. Please try again in a moment.";
@@ -1065,8 +1006,7 @@ export const Route = createFileRoute("/api/chat")({
             return `Coach error: ${message}`;
           },
         });
-        return withLovableRunId(response, gateway);
-
+        return response;
       },
     },
   },

@@ -2,7 +2,6 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import logo from "@/assets/wayfare-logo.png";
 import { toast } from "sonner";
 
@@ -66,22 +65,21 @@ function AuthPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-
-  async function handleGoogle() {
+  }  async function handleGoogle() {
     setLoading(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin,
+        },
       });
-      if (result.error) {
-        toast.error(result.error.message ?? "Could not sign in with Google");
-        return;
+      if (error) {
+        toast.error(error.message);
       }
-      if (result.redirected) return;
-      navigate({ to: "/app" });
-    } finally {
+      // On success Supabase has already navigated the browser to Google.
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not sign in with Google");
       setLoading(false);
     }
   }

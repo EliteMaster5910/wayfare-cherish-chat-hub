@@ -26,7 +26,7 @@ const itinerarySchema = z.object({
 
 export const saveItinerary = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => itinerarySchema.parse(input))
+  .validator((input: unknown) => itinerarySchema.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: trip, error: tripErr } = await supabase
