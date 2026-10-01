@@ -113,18 +113,23 @@ function uniqueHighQuality(photos: PlaceImage[], limit: number) {
 
 async function googlePlacesPhotos(entity: string, country?: string): Promise<PlaceImage[]> {
   if (isWildlifeOrNature(entity)) return [];
+  const lovableApiKey = process.env["LOVABLE_API_KEY"];
   const mapsApiKey = process.env["GOOGLE_MAPS_API_KEY"];
-  if (!mapsApiKey) return [];
+  if (!lovableApiKey || !mapsApiKey) return [];
   const query = [entity, country].filter(Boolean).join(", ");
-  const response = await fetchWithTimeout("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "X-Goog-Api-Key": mapsApiKey,
-      "Content-Type": "application/json",
-      "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.photos",
+  const response = await fetchWithTimeout(
+    "https://connector-gateway.lovable.dev/google_maps/places/v1/places:searchText",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${lovableApiKey}`,
+        "X-Connection-Api-Key": mapsApiKey,
+        "Content-Type": "application/json",
+        "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.photos",
+      },
+      body: JSON.stringify({ textQuery: query, maxResultCount: 3 }),
     },
-    body: JSON.stringify({ textQuery: query, maxResultCount: 3 }),
-  });
+  );
   if (!response.ok) return [];
   const data = (await response.json()) as {
     places?: Array<{
@@ -149,7 +154,8 @@ async function googlePlacesPhotos(entity: string, country?: string): Promise<Pla
   const settled = await Promise.allSettled(photos.map(async (photo) => {
     if (!photo.name) return null;
     const media = await fetchWithTimeout(
-      `https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true&key=${encodeURIComponent(mapsApiKey)}`,
+      `https://connector-gateway.lovable.dev/google_maps/places/v1/${photo.name}/media?maxWidthPx=2400&skipHttpRedirect=true`,
+      { headers: { Authorization: `Bearer ${lovableApiKey}`, "X-Connection-Api-Key": mapsApiKey } },
     );
     if (!media.ok) return null;
     const payload = (await media.json()) as { photoUri?: string };

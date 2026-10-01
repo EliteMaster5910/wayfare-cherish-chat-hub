@@ -1,7 +1,8 @@
-import { createFileRoute, useNavigate, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
 import logo from "@/assets/wayfare-logo.png";
 import { toast } from "sonner";
 
@@ -11,12 +12,6 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/auth")({
   validateSearch: searchSchema,
-  beforeLoad: async () => {
-    // Signed-in users never need the auth page (e.g. returning from OAuth).
-    if (typeof window === "undefined") return;
-    const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/app" });
-  },
   head: () => ({ meta: [
     { title: "Sign in or create an account | Wayfare AI" },
     { name: "description", content: "Sign in to plan personalized trips and save your Wayfare itineraries." },
@@ -73,32 +68,20 @@ function AuthPage() {
     }
   }
 
+
   async function handleGoogle() {
     setLoading(true);
     try {
-      // skipBrowserRedirect keeps control here: if Supabase rejects the sign-in
-      // (e.g. the Google provider has no OAuth secret configured), we show a
-      // toast on this page instead of navigating to a raw Supabase error page.
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: window.location.origin,
-          skipBrowserRedirect: true,
-        },
+      const result = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
       });
-      if (error) {
-        toast.error(
-          /missing oauth secret|unsupported provider/i.test(error.message)
-            ? "Google sign-in is not configured yet. Enable the Google provider in your Supabase Auth settings (add its Client ID and Secret), then try again."
-            : error.message,
-        );
-        setLoading(false);
+      if (result.error) {
+        toast.error(result.error.message ?? "Could not sign in with Google");
         return;
       }
-      if (data.url) window.location.href = data.url;
-      // On success Supabase has taken over navigation to Google.
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not sign in with Google");
+      if (result.redirected) return;
+      navigate({ to: "/app" });
+    } finally {
       setLoading(false);
     }
   }

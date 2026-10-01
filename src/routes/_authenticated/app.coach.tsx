@@ -287,7 +287,7 @@ function CoachChat({
 
 function EmptyState({ onPick }: { onPick: (p: string) => void }) {
   const seeds = [
-    "Show me Santorini at golden hour with real photos.",
+    "Generate an image of Santorini at golden hour.",
     "Show me 3 beautiful places in Switzerland with photos.",
     "Convert 500 USD to euros for a Paris budget.",
     "Plan a 5-day Spain trip with food, beaches, and nightlife.",

@@ -56,14 +56,8 @@ function TravelMap() {
   const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
-    // Standard Google Maps browser key; falls back to the legacy connector
-    // variable so previously configured environments keep working.
-    const browserKey =
-      import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY ??
-      import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
-    const trackingId =
-      import.meta.env.VITE_GOOGLE_MAPS_TRACKING_ID ??
-      import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID;
+    const browserKey = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
+    const trackingId = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID;
     let cancelled = false;
 
     const initialize = async () => {
@@ -97,7 +91,7 @@ function TravelMap() {
     };
 
     if (!browserKey) {
-      setMessage("Google Maps is unavailable — set VITE_GOOGLE_MAPS_BROWSER_KEY");
+      setMessage("Google Maps connection is unavailable");
       return;
     }
     if (window.google) void initialize();
