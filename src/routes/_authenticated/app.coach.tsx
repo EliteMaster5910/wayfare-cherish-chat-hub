@@ -24,20 +24,11 @@ import {
   PromptInputTextarea,
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { RealPlacePhotoImage, type ResolvedPlacePhoto } from "@/components/real-place-photo";
 
 const searchSchema = z.object({ prompt: z.string().optional() });
 
 export const Route = createFileRoute("/_authenticated/app/coach")({
   validateSearch: searchSchema,
-  head: () => ({ meta: [
-    { title: "Travel coach and photo galleries | Wayfare AI" },
-    { name: "description", content: "Get thoughtful travel advice, real destination photographs, and personalized day-by-day itineraries." },
-    { property: "og:title", content: "Travel coach and photo galleries | Wayfare AI" },
-    { property: "og:description", content: "Get thoughtful travel advice, real destination photographs, and personalized day-by-day itineraries." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
   component: Coach,
 });
 
@@ -80,9 +71,8 @@ type GeneratedImageOutput = {
 };
 
 type PhotoSearchOutput = {
-  photos?: ResolvedPlacePhoto[];
+  photos?: { title: string; url: string; source_page?: string; credit?: string }[];
   query?: string;
-  instruction?: string;
 };
 
 function Coach() {
@@ -368,14 +358,6 @@ function MessageBubble({ message, savedIds }: { message: UIMessage; savedIds: Se
           if (!output?.photos?.length) return null;
           return <PhotoGrid key={i} photos={output.photos.slice(0, 6)} />;
         }
-        if (part.type === "tool-get_place_image") {
-          const output = (part as { output?: PhotoSearchOutput }).output;
-          if (output && !output.photos?.length) {
-            return <PhotoUnavailable key={i} query={output.query} />;
-          }
-          if (!output?.photos?.length) return null;
-          return <PhotoGrid key={i} photos={output.photos.slice(0, 6)} />;
-        }
         return null;
       })}
     </Message>
@@ -445,44 +427,17 @@ function PhotoGrid({ photos }: { photos: NonNullable<PhotoSearchOutput["photos"]
               index === 0 && gallery.length > 2 ? "col-span-2 row-span-2" : ""
             }`}
           >
-            <OpenableRealPlacePhoto photo={photo} />
+            <OpenableTravelImage src={photo.url} alt={photo.title} overlay compact />
             <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/90 via-foreground/60 to-transparent p-3 pt-10">
               <p className="line-clamp-2 text-xs font-semibold text-background sm:text-sm">{photo.title}</p>
-              {photo.matchLevel !== "exact" && <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.matchLevel === "broad" ? "Broader destination photo" : "Scenic fallback · not an exact match"}</p>}
+              {photo.credit && (
+                <p className="mt-0.5 line-clamp-1 text-[10px] text-background/80">{photo.credit}</p>
+              )}
             </figcaption>
           </figure>
         ))}
       </div>
     </div>
-  );
-}
-
-function OpenableRealPlacePhoto({ photo }: { photo: ResolvedPlacePhoto }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <div className="absolute inset-0">
-        <RealPlacePhotoImage photo={photo} alt={photo.title} />
-      </div>
-      <Button
-        type="button"
-        size="icon"
-        variant="secondary"
-        aria-label={`Open ${photo.title}`}
-        title="Open photo"
-        onClick={() => setOpen(true)}
-        className="absolute right-2 top-2 z-20 rounded-full bg-card/90 shadow-lg backdrop-blur"
-      >
-        <Expand />
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="h-[92dvh] w-[94vw] max-w-5xl overflow-hidden border-0 bg-foreground p-0">
-          <DialogTitle className="sr-only">{photo.title}</DialogTitle>
-          <DialogDescription className="sr-only">Real travel photograph, credited to {photo.credit}</DialogDescription>
-          <RealPlacePhotoImage photo={photo} alt={photo.title} />
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }
 

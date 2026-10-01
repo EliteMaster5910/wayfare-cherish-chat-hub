@@ -6,14 +6,6 @@ import { useNavigate } from "@tanstack/react-router";
 import logo from "@/assets/wayfare-logo.png";
 
 export const Route = createFileRoute("/_authenticated/app")({
-  head: () => ({ meta: [
-    { title: "Your travel workspace | Wayfare AI" },
-    { name: "description", content: "Explore destinations, plan trips, and talk with your Wayfare travel coach." },
-    { property: "og:title", content: "Your travel workspace | Wayfare AI" },
-    { property: "og:description", content: "Explore destinations, plan trips, and talk with your Wayfare travel coach." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
   component: AppShell,
 });
 

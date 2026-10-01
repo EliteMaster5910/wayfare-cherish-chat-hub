@@ -13,7 +13,6 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiTravelImageRouteImport } from './routes/api/travel-image'
-import { Route as ApiPlaceImagesRouteImport } from './routes/api/place-images'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
@@ -41,11 +40,6 @@ const IndexRoute = IndexRouteImport.update({
 const ApiTravelImageRoute = ApiTravelImageRouteImport.update({
   id: '/api/travel-image',
   path: '/api/travel-image',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPlaceImagesRoute = ApiPlaceImagesRouteImport.update({
-  id: '/api/place-images',
-  path: '/api/place-images',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -101,7 +95,6 @@ export interface FileRoutesByFullPath {
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/place-images': typeof ApiPlaceImagesRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
   '/app/map': typeof AuthenticatedAppMapRoute
@@ -115,7 +108,6 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/place-images': typeof ApiPlaceImagesRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/app/coach': typeof AuthenticatedAppCoachRoute
   '/app/map': typeof AuthenticatedAppMapRoute
@@ -132,7 +124,6 @@ export interface FileRoutesById {
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/api/chat': typeof ApiChatRoute
-  '/api/place-images': typeof ApiPlaceImagesRoute
   '/api/travel-image': typeof ApiTravelImageRoute
   '/_authenticated/app/coach': typeof AuthenticatedAppCoachRoute
   '/_authenticated/app/map': typeof AuthenticatedAppMapRoute
@@ -149,7 +140,6 @@ export interface FileRouteTypes {
     | '/app'
     | '/onboarding'
     | '/api/chat'
-    | '/api/place-images'
     | '/api/travel-image'
     | '/app/coach'
     | '/app/map'
@@ -163,7 +153,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/onboarding'
     | '/api/chat'
-    | '/api/place-images'
     | '/api/travel-image'
     | '/app/coach'
     | '/app/map'
@@ -179,7 +168,6 @@ export interface FileRouteTypes {
     | '/_authenticated/app'
     | '/_authenticated/onboarding'
     | '/api/chat'
-    | '/api/place-images'
     | '/api/travel-image'
     | '/_authenticated/app/coach'
     | '/_authenticated/app/map'
@@ -194,7 +182,6 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiChatRoute: typeof ApiChatRoute
-  ApiPlaceImagesRoute: typeof ApiPlaceImagesRoute
   ApiTravelImageRoute: typeof ApiTravelImageRoute
 }
 
@@ -226,13 +213,6 @@ declare module '@tanstack/react-router' {
       path: '/api/travel-image'
       fullPath: '/api/travel-image'
       preLoaderRoute: typeof ApiTravelImageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/place-images': {
-      id: '/api/place-images'
-      path: '/api/place-images'
-      fullPath: '/api/place-images'
-      preLoaderRoute: typeof ApiPlaceImagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
@@ -351,7 +331,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiChatRoute: ApiChatRoute,
-  ApiPlaceImagesRoute: ApiPlaceImagesRoute,
   ApiTravelImageRoute: ApiTravelImageRoute,
 }
 export const routeTree = rootRouteImport

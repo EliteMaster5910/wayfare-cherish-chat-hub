@@ -15,14 +15,6 @@ type Trip = {
 };
 
 export const Route = createFileRoute("/_authenticated/app/trips")({
-  head: () => ({ meta: [
-    { title: "Saved trips | Wayfare AI" },
-    { name: "description", content: "Review and continue planning your saved Wayfare trips." },
-    { property: "og:title", content: "Saved trips | Wayfare AI" },
-    { property: "og:description", content: "Review and continue planning your saved Wayfare trips." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
   component: Trips,
 });
 

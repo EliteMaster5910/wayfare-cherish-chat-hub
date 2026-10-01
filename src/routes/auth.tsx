@@ -12,14 +12,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/auth")({
   validateSearch: searchSchema,
-  head: () => ({ meta: [
-    { title: "Sign in or create an account | Wayfare AI" },
-    { name: "description", content: "Sign in to plan personalized trips and save your Wayfare itineraries." },
-    { property: "og:title", content: "Sign in or create an account | Wayfare AI" },
-    { property: "og:description", content: "Sign in to plan personalized trips and save your Wayfare itineraries." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => ({ meta: [{ title: "Sign in — Wayfare AI" }] }),
   component: AuthPage,
 });
 

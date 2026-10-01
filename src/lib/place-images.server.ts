@@ -12,7 +12,6 @@ const FALLBACK_URL = "/travel-photo-fallback.jpg";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 12;
 const REQUEST_TIMEOUT_MS = 6500;
 const cache = new Map<string, { expiresAt: number; photos: PlaceImage[] }>();
-const pending = new Map<string, Promise<PlaceImage[]>>();
 
 const SPELLING_FIXES: Array<[RegExp, string]> = [
   [/\b(sesk|iskon|isckon|iscon|iskcon)\b/gi, "ISKCON"],
@@ -50,15 +49,14 @@ function isWildlifeOrNature(value: string) {
 }
 
 function broaderScope(entity: string, country?: string) {
+  if (country?.trim()) return normalizeEntity(country);
   if (isWildlifeOrNature(entity)) {
     return /\bwhale\b/i.test(entity) ? "ocean wildlife" : "wildlife nature";
   }
   const words = normalizeEntity(entity).split(" ");
   const placeTypeIndex = words.findIndex((word) => PLACE_TYPE_WORDS.has(word.toLowerCase()));
   const tail = placeTypeIndex >= 0 ? words.slice(placeTypeIndex + 1) : words.slice(-2);
-  const localScope = tail.join(" ").trim();
-  if (localScope && localScope.toLowerCase() !== country?.trim().toLowerCase()) return localScope;
-  return normalizeEntity(country ?? "") || localScope || entity;
+  return tail.join(" ") || entity;
 }
 
 function fallback(entity: string): PlaceImage {
@@ -248,28 +246,23 @@ export async function getPlaceImages(locationName: string, country?: string): Pr
   const key = `${entity.toLowerCase()}|${normalizedCountry?.toLowerCase() ?? ""}`;
   const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.photos;
-  const inflight = pending.get(key);
-  if (inflight) return inflight;
-
-  const task = (async () => {
-    try {
-      const exact = await providerSearch(entity, normalizedCountry, "exact");
-      if (exact.length) return exact;
-      const broad = await providerSearch(entity, normalizedCountry, "broad");
-      if (broad.length) return broad;
-    } catch {
-      // Provider failures always resolve to the bundled, renderable scenic photo.
-    }
-    return [fallback(entity)];
-  })();
-  pending.set(key, task);
   try {
-    const photos = await task;
-    cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, photos });
-    return photos;
-  } finally {
-    pending.delete(key);
+    const exact = await providerSearch(entity, normalizedCountry, "exact");
+    if (exact.length) {
+      cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, photos: exact });
+      return exact;
+    }
+    const broad = await providerSearch(entity, normalizedCountry, "broad");
+    if (broad.length) {
+      cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, photos: broad });
+      return broad;
+    }
+  } catch {
+    // The deterministic local fallback below always remains renderable.
   }
+  const result = [fallback(entity)];
+  cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, photos: result });
+  return result;
 }
 
 export async function getPlaceImage(
